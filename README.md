@@ -9,6 +9,7 @@
 | Package | Status |
 |---|---|
 | `@cascope/core` | chain config, address validation, launch sources, RPC probe |
+| `fixtures/` | Foundry fixture tokens (8 bad + 3 clean) used to test the scanner. See [fixtures/README.md](fixtures/README.md) |
 | `@cascope/simulator` | planned |
 | `@cascope/cas20` | planned (research in [`cas20-research`](https://github.com/cascope-labs/cas20-research)) |
 | `@cascope/indexer` | planned |
