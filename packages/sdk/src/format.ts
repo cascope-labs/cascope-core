@@ -29,6 +29,24 @@ export function formatReport(r: AssetReport): string {
     for (const e of p.evidence) line(`      ${e}`);
   }
 
+  const c = r.cas20;
+  if (c) {
+    line(
+      `\nCAS20 ${c.variant}: ${c.adminCount} admin(s)${c.adminCount === 0 ? " (roles and policies can never change)" : ""}, supply cap ${c.supplyCap ?? "none"}${c.paused.length ? `, PAUSED: ${c.paused.join(", ")}` : ""}`,
+    );
+    for (const p of c.policies)
+      if (p.kind !== "always_allow")
+        line(
+          `  policy ${p.scope}: ${p.kind} ${p.id}${p.admin ? `  (edited by ${p.admin})` : p.kind === "always_block" ? "" : "  (frozen)"}`,
+        );
+    if (c.policies.every((p) => p.kind === "always_allow"))
+      line("  policies: all open (always allow)");
+    line(
+      `  new wallet -> new wallet transfer: ${c.freshTransfer.ok ? "ok" : `BLOCKED (${c.freshTransfer.reason})`}`,
+    );
+    if (c.featureActive === false) line("  CAS20 creation is not activated on this chain.");
+  }
+
   const t = r.trading;
   if (t) {
     line(`\ntrading: ${t.venue}${t.note ? ` (${t.note})` : ""}`);

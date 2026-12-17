@@ -53,3 +53,21 @@ Every detector is covered by a fixture in `fixtures/` (see its README) and a tes
 Day 4 spot check: CAKE round trip 0.5% loss (the DEX fee), $13.6M pool; fresh Flap curve tokens route through the Portal, with stated 3% and 10% taxes and 7.8% / 20.8% round-trip loss.
 
 Try it: `pnpm scan <address>` (add `--json` for the full report, `--testnet` for chain 97).
+
+## CAS20 native tokens (BEP-702)
+
+A token is CAS20 when its address starts with `0xCA52` + 8 zero bytes **and** its code is exactly `0xef` (no contract can deploy that code). Byte 10 is the variant (0 = asset, 1 = stablecoin). CAS20 tokens have no bytecode to analyse, so the report comes from their native state instead (`packages/core/src/cas20.ts`, layout from `core/vm/cas20_*.go` in the bsc client):
+
+| What | How |
+|---|---|
+| Admin count | storage `bsc.cas20` slot 8 (exact). 0 = roles and policies can never change |
+| Role holders | `RoleGranted` logs in the last 10k blocks (+ full history from the explorer with `ETHERSCAN_API_KEY`) + hints, each confirmed with `hasRole` at the scan block. When the token is older than the window, the report says the list may be incomplete |
+| Six policies | `policyId(scope)`. Type from the id's top byte (blocklist, allowlist, union, intersect; `0` = always allow, `0x0100000000000001` = always block). Editor = `PolicyRegistry.policyAdmin` (zero = frozen) |
+| Pause, cap, multiplier | `isPaused(0..3)`, `supplyCap()`, `multiplier()` (asset) |
+| Transfer check | `eth_call transfer()` from a new wallet whose balance is set by state override, to another new wallet. Runs every pause + policy rule exactly; a revert is decoded (`PolicyForbids(scope, id)` → "blocked by policy: TRANSFER_RECEIVER_POLICY (who may receive) is always block") |
+| Seizable? | `isAuthorized(SEIZE_EXEMPT policy, new wallet)`. The default policy (always allow) makes **every** wallet exempt, so seize does nothing until an admin changes it |
+| Activation | `ActivationRegistry.isActivated(keccak("bsc.cas20_asset"))` etc. A CAS20-format address with no code on a chain where creation is off says so (mainnet today) |
+
+Powers in the report: mint, pause, block addresses (transfer lists and who edits them), change policy (any admin), seize, revalue (asset multiplier). `callableBy: role` means a listed role holder; `admin` means a token admin can grant the role to itself at any time.
+
+Tests: `test/cas20.test.ts` (offline) and `test/cas20.live.test.ts` (BSC testnet, `BSC_TESTNET_RPC_URL`). The live tests scan the real testnet token SIM1 through a client that overrides its storage, so each case (allowlist, pause, seize armed, role holders) is deterministic. One test creates a token, a blocklist and a blocked transfer inside `eth_simulateV1` to check error decoding against the real chain. Note: `createCAS20` params are **one ABI-encoded struct** (with a leading offset word), not a flat list.

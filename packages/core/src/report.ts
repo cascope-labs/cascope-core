@@ -1,4 +1,5 @@
 import type { Address, Hex } from "viem";
+import type { Cas20Info } from "./cas20.js";
 import type { HolderShare } from "./holders.js";
 import type { LiquidityInfo, TradingInfo } from "./trading.js";
 
@@ -15,12 +16,16 @@ export type PermissionId =
   | "set_max_wallet"
   | "trading_toggle"
   | "upgrade"
-  | "renounce_reversible";
+  | "renounce_reversible"
+  | "seize"
+  | "change_policy"
+  | "revalue";
 
 /**
  * Who can actually use a permission, from eth_call probes:
  * owner = works from owner() and reverts for a random address;
- * admin = the proxy admin (upgrades);
+ * admin = the proxy admin (upgrades); on CAS20, a DEFAULT_ADMIN_ROLE holder (can grant any role);
+ * role = holders of the CAS20 role for this power (listed in holder/evidence);
  * anyone = works from a random address;
  * insider = a former owner/creator can use it although owner() reads zero;
  * restricted = selector exists, but reverted for both (another role, or args we can't guess);
@@ -30,6 +35,7 @@ export type PermissionId =
 export type CallableBy =
   | "owner"
   | "admin"
+  | "role"
   | "anyone"
   | "insider"
   | "restricted"
@@ -111,6 +117,8 @@ export interface AssetReport {
   trading?: TradingInfo;
   liquidity?: LiquidityInfo | null;
   holders?: HolderShare[];
+  /** Native CAS20 details (roles, policies, pause, cap). Present when standard is "cas20". */
+  cas20?: Cas20Info;
   /** Function selectors found in the code we analysed (proxy + implementation). */
   selectors: Hex[];
   limits: string[];

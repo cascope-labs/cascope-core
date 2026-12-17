@@ -23,10 +23,11 @@ jobs:
         run: pnpm schema && git diff --exit-code schemas/
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Trading tests on a BSC mainnet fork (public RPC; soft)
+      - name: Network tests - mainnet fork trading + CAS20 on testnet (public RPC; soft)
         continue-on-error: true
         env:
           BSC_RPC_URL: https://bsc-rpc.publicnode.com
+          BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com
         run: pnpm --filter @cascope/core test
       - run: pnpm build
       - name: No secrets committed

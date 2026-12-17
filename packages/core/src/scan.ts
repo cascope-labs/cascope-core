@@ -1,6 +1,8 @@
 import { type Address, type Hex, type PublicClient, erc20Abi } from "viem";
 import { parseAddress } from "./address.js";
 import { extractSelectors, hasCas20Prefix } from "./bytecode.js";
+import { cas20Flags, cas20Limits, cas20Permissions } from "./cas20-report.js";
+import { type Cas20Info, cas20Activation, readCas20 } from "./cas20.js";
 import { knownHolderShares } from "./holders.js";
 import { readOwnership } from "./ownership.js";
 import { findOwnerRestore, probeAccess } from "./probes.js";
@@ -16,7 +18,7 @@ export interface ScanOptions {
   /** Pin the scan to a block (default: latest). */
   blockNumber?: bigint;
   /** Addresses that may hold hidden powers (creator, earlier owners). Improves the reversible-renounce check. */
-  hints?: { creator?: Address; previousOwners?: Address[] };
+  hints?: { creator?: Address; previousOwners?: Address[]; roleCandidates?: Address[] };
   /** Etherscan v2 key for verified source + creator. Defaults to ETHERSCAN_API_KEY. */
   explorerApiKey?: string;
   /** Run the buy/transfer/sell simulation (default true). */
@@ -36,6 +38,7 @@ export const LIMITS = [
 const RANK: CallableBy[] = [
   "anyone",
   "owner",
+  "role",
   "admin",
   "insider",
   "restricted",
@@ -60,11 +63,21 @@ export async function scan(
     throw new ScanError("rpc", `RPC error: ${String(e).slice(0, 120)}`);
   });
   const code = await client.getCode({ address, blockNumber });
-  if (!code || code === "0x")
+  if (!code || code === "0x") {
+    if (hasCas20Prefix(address)) {
+      const act = await cas20Activation(client);
+      throw new ScanError(
+        "not_contract",
+        act.asset || act.stablecoin
+          ? "CAS20 address format, but no CAS20 token exists at this address."
+          : "CAS20 address format, but CAS20 token creation is not activated on this chain yet, so no token exists here.",
+      );
+    }
     throw new ScanError(
       "not_contract",
       "This address has no contract code (a wallet, or nothing deployed).",
     );
+  }
 
   const read = <T>(functionName: "name" | "symbol" | "decimals" | "totalSupply") =>
     client.readContract({ address, abi: erc20Abi, functionName, blockNumber }).then(
@@ -193,8 +206,22 @@ export async function scan(
   }
   permissions.push(rr);
 
+  let cas20Info: Cas20Info | undefined;
+  if (cas20) {
+    cas20Info = await readCas20(client, address, blockNumber, {
+      candidates: [
+        opts.hints?.creator,
+        explorer.creator ?? undefined,
+        ...(opts.hints?.previousOwners ?? []),
+        ...(opts.hints?.roleCandidates ?? []),
+      ].filter((a): a is Address => !!a),
+      explorerApiKey: opts.explorerApiKey,
+    });
+    permissions.splice(0, permissions.length, ...cas20Permissions(cas20Info));
+  }
+
   const sim =
-    opts.simulate === false || cas20
+    opts.simulate === false
       ? null
       : await simulateTrading(client, address, chainId, blockNumber, {
           dexChainId: opts.dexChainId,
@@ -233,16 +260,16 @@ export async function scan(
     ownership,
     proxy,
     permissions,
-    flags: [...buildFlags(permissions, ownership, proxy, cas20), ...tradingFlags(sim?.trading)],
+    flags: [
+      ...(cas20Info ? cas20Flags(cas20Info) : []),
+      ...buildFlags(permissions, ownership, proxy),
+      ...tradingFlags(sim?.trading),
+    ],
     ...(sim ? { trading: sim.trading, liquidity: sim.liquidity } : {}),
     holders,
+    ...(cas20Info ? { cas20: cas20Info } : {}),
     selectors,
-    limits: [
-      ...LIMITS,
-      ...(cas20
-        ? ["CAS20 roles and transfer policies are not analysed yet (CAS20 module in progress)."]
-        : []),
-    ],
+    limits: [...LIMITS, ...(cas20Info ? cas20Limits(cas20Info) : [])],
   };
 }
 
@@ -250,12 +277,12 @@ function buildFlags(
   perms: Permission[],
   own: AssetReport["ownership"],
   proxy: AssetReport["proxy"],
-  cas20: boolean,
 ): Flag[] {
   const flags: Flag[] = [];
   const live = perms.filter(
     (p) =>
-      p.present === "yes" && ["owner", "admin", "anyone", "insider"].includes(p.callableBy ?? ""),
+      p.present === "yes" &&
+      ["owner", "admin", "role", "anyone", "insider"].includes(p.callableBy ?? ""),
   );
   if (live.length > 0)
     flags.push({
@@ -286,7 +313,6 @@ function buildFlags(
       code: "anyone",
       text: `Anyone can call: ${anyone.map((p) => p.label.toLowerCase()).join(", ")}. Check whether this is intended.`,
     });
-  if (cas20) flags.push({ code: "cas20", text: "Native CAS20 asset." });
   return flags;
 }
 

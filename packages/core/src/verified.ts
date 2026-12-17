@@ -42,3 +42,29 @@ export async function explorerInfo(
     return { verified: null };
   }
 }
+
+/**
+ * Accounts that ever received a CAS20 role (RoleGranted topic2), from the explorer's full log
+ * history. Used when the token is older than the RPC's log window. Returns [] without a key.
+ */
+export async function explorerRoleGrantees(
+  chainId: number,
+  token: Address,
+  roleGrantedTopic: string,
+  apiKey: string | undefined = process.env.ETHERSCAN_API_KEY,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Address[]> {
+  if (!apiKey) return [];
+  const url = `https://api.etherscan.io/v2/api?chainid=${chainId}&apikey=${encodeURIComponent(apiKey)}&module=logs&action=getLogs&fromBlock=0&toBlock=latest&address=${token}&topic0=${roleGrantedTopic}`;
+  try {
+    const res = await fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
+    const json = (await res.json()) as { result: unknown };
+    if (!Array.isArray(json.result)) return [];
+    return (json.result as { topics?: string[] }[])
+      .map((l) => l.topics?.[2])
+      .filter((t): t is string => typeof t === "string" && t.length === 66)
+      .map((t) => `0x${t.slice(26)}` as Address);
+  } catch {
+    return [];
+  }
+}

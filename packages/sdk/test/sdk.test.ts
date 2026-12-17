@@ -94,3 +94,74 @@ describe.skipIf(!fx)("SDK + CLI", () => {
     expect(text).not.toMatch(/\bsafe\b/i);
   });
 });
+
+describe("formatReport for CAS20", () => {
+  const policy = (scope: string, kind = "always_allow", id = "0x0") => ({
+    scope,
+    id,
+    kind,
+    admin: null,
+  });
+  const report = {
+    reportVersion: 1,
+    address: "0xca52000000000000000000de41b90cb172a87777",
+    chainId: 97,
+    blockNumber: "1",
+    scannedAt: "2026-12-17T00:00:00.000Z",
+    standard: "cas20",
+    basics: { name: "Sim", symbol: "SIM", decimals: 18, totalSupply: "1", verifiedSource: null },
+    ownership: {
+      owner: null,
+      ownerFunction: null,
+      renounced: false,
+      ownerType: "none",
+      source: [],
+    },
+    proxy: { isProxy: false, source: [] },
+    permissions: [
+      {
+        id: "seize",
+        label: "Take tokens from any wallet (seize)",
+        present: "yes",
+        callableBy: "role",
+        holder: "0x00000000000000000000000000000000000a1002",
+        evidence: ["SEIZE_ROLE held by 0x00000000000000000000000000000000000a1002"],
+        source: ["rpc"],
+      },
+    ],
+    flags: [],
+    selectors: [],
+    limits: [],
+    cas20: {
+      variant: "asset",
+      featureActive: true,
+      adminCount: 0,
+      roles: [],
+      rolesComplete: true,
+      rolesFromBlock: "0",
+      policies: [
+        policy("transfer_sender"),
+        policy("transfer_receiver", "always_block", "0x100000000000001"),
+      ],
+      paused: ["transfer"],
+      supplyCap: null,
+      paymentLane: false,
+      freshTransfer: { ok: false, reason: "paused: transfer is paused", source: ["sim"] },
+      freshWalletSeizable: true,
+    },
+  } as unknown as AssetReport;
+
+  it("shows policies, pause, the transfer check and role holders", () => {
+    const out = formatReport(report);
+    expect(out).toContain("CAS20 asset: 0 admin(s) (roles and policies can never change)");
+    expect(out).toContain("PAUSED: transfer");
+    expect(out).toContain("policy transfer_receiver: always_block 0x100000000000001");
+    expect(out).toContain(
+      "new wallet -> new wallet transfer: BLOCKED (paused: transfer is paused)",
+    );
+    expect(out).toContain(
+      "Take tokens from any wallet (seize)  [role 0x00000000000000000000000000000000000a1002]",
+    );
+    expect(out).not.toMatch(/\bsafe\b/i);
+  });
+});

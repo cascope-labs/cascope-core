@@ -110,6 +110,21 @@ describe.skipIf(!fx)("scan on anvil fixtures", () => {
     },
   );
 
+  it("F6 no BEP-20 fixture is ever reported as CAS20", async () => {
+    const keys = Object.keys(fx?.addresses ?? {}).filter(
+      (k) => k !== "deployer" && !k.includes("_IMPL"),
+    );
+    expect(keys.length).toBeGreaterThan(8);
+    for (const k of keys) {
+      const r = await scan(client as PublicClient, A(k), {
+        explorerApiKey: "",
+        simulate: false,
+      }).catch(() => null);
+      if (!r) continue; // non-token helper contracts
+      expect([k, r.standard, r.cas20]).toEqual([k, "bep20", undefined]);
+    }
+  });
+
   it("C7 EOA and non-token contract give clean errors", async () => {
     await expect(
       scan(client as PublicClient, deployer(), { explorerApiKey: "", simulate: false }),

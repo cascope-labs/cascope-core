@@ -69,6 +69,10 @@
             "$ref": "#/definitions/HolderShare"
           }
         },
+        "cas20": {
+          "$ref": "#/definitions/Cas20Info",
+          "description": "Native CAS20 details (roles, policies, pause, cap). Present when standard is \"cas20\"."
+        },
         "selectors": {
           "type": "array",
           "items": {
@@ -362,7 +366,10 @@
         "set_max_wallet",
         "trading_toggle",
         "upgrade",
-        "renounce_reversible"
+        "renounce_reversible",
+        "seize",
+        "change_policy",
+        "revalue"
       ]
     },
     "CallableBy": {
@@ -370,13 +377,14 @@
       "enum": [
         "owner",
         "admin",
+        "role",
         "anyone",
         "insider",
         "restricted",
         "nobody_now",
         "not_tested"
       ],
-      "description": "Who can actually use a permission, from eth_call probes: owner = works from owner() and reverts for a random address; admin = the proxy admin (upgrades); anyone = works from a random address; insider = a former owner/creator can use it although owner() reads zero; restricted = selector exists, but reverted for both (another role, or args we can't guess); nobody_now = owner is renounced and the call reverts for a random address; not_tested = no probe (no args we can build, or the check needs data we don't have)."
+      "description": "Who can actually use a permission, from eth_call probes: owner = works from owner() and reverts for a random address; admin = the proxy admin (upgrades); on CAS20, a DEFAULT_ADMIN_ROLE holder (can grant any role); role = holders of the CAS20 role for this power (listed in holder/evidence); anyone = works from a random address; insider = a former owner/creator can use it although owner() reads zero; restricted = selector exists, but reverted for both (another role, or args we can't guess); nobody_now = owner is renounced and the call reverts for a random address; not_tested = no probe (no args we can build, or the check needs data we don't have)."
     },
     "Flag": {
       "type": "object",
@@ -628,8 +636,228 @@
       ],
       "additionalProperties": false
     },
+    "Cas20Info": {
+      "type": "object",
+      "properties": {
+        "variant": {
+          "type": "string",
+          "enum": [
+            "asset",
+            "stablecoin"
+          ]
+        },
+        "featureActive": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Is creation of this variant switched on (ActivationRegistry)?"
+        },
+        "adminCount": {
+          "type": "number",
+          "description": "DEFAULT_ADMIN_ROLE holders count (exact, from storage). 0 = roles can never change again."
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Cas20RoleHolders"
+          }
+        },
+        "rolesComplete": {
+          "type": "boolean",
+          "description": "false when the token is older than the log window: holders granted earlier are not listed."
+        },
+        "rolesFromBlock": {
+          "type": "string"
+        },
+        "policies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Cas20Policy"
+          }
+        },
+        "paused": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PauseFeature"
+          }
+        },
+        "supplyCap": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "null = no cap (2^128-1)."
+        },
+        "multiplier": {
+          "type": "string",
+          "description": "Asset only. 1e18 = balances shown as held."
+        },
+        "paymentLane": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Listed for the BEP-703 payment gas lane. null = unknown."
+        },
+        "freshTransfer": {
+          "$ref": "#/definitions/Cas20TransferCheck",
+          "description": "Can a new holder send and receive? Evaluates every policy and pause flag exactly."
+        },
+        "freshWalletSeizable": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Can a new holder's tokens be taken? (SEIZE_EXEMPT_POLICY does not cover a new wallet.)"
+        }
+      },
+      "required": [
+        "variant",
+        "featureActive",
+        "adminCount",
+        "roles",
+        "rolesComplete",
+        "rolesFromBlock",
+        "policies",
+        "paused",
+        "supplyCap",
+        "paymentLane",
+        "freshTransfer",
+        "freshWalletSeizable"
+      ],
+      "additionalProperties": false
+    },
+    "Cas20RoleHolders": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/definitions/Cas20Role"
+        },
+        "holders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Address"
+          },
+          "description": "Confirmed with hasRole() at the scan block."
+        }
+      },
+      "required": [
+        "role",
+        "holders"
+      ],
+      "additionalProperties": false
+    },
+    "Cas20Role": {
+      "type": "string",
+      "enum": [
+        "admin",
+        "mint",
+        "burn",
+        "seize",
+        "pause",
+        "unpause",
+        "metadata",
+        "operator"
+      ]
+    },
+    "Cas20Policy": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/PolicyScope"
+        },
+        "id": {
+          "$ref": "#/definitions/Hex",
+          "description": "hex policy id"
+        },
+        "kind": {
+          "$ref": "#/definitions/PolicyKind"
+        },
+        "admin": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Address"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who can edit the policy's member list. null = nobody (sentinel, or admin renounced)."
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Hex"
+          },
+          "description": "Composite policies: child ids."
+        }
+      },
+      "required": [
+        "scope",
+        "id",
+        "kind",
+        "admin"
+      ],
+      "additionalProperties": false
+    },
+    "PolicyScope": {
+      "type": "string",
+      "enum": [
+        "transfer_sender",
+        "transfer_receiver",
+        "transfer_executor",
+        "mint_receiver",
+        "seize_exempt",
+        "seize_receiver"
+      ]
+    },
     "Hex": {
       "type": "string"
+    },
+    "PolicyKind": {
+      "type": "string",
+      "enum": [
+        "always_allow",
+        "always_block",
+        "blocklist",
+        "allowlist",
+        "union",
+        "intersect",
+        "unknown"
+      ]
+    },
+    "PauseFeature": {
+      "type": "string",
+      "enum": [
+        "transfer",
+        "mint",
+        "burn",
+        "seize"
+      ]
+    },
+    "Cas20TransferCheck": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "A new wallet holding the token sends 1 unit to another new wallet."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "source": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Source"
+          }
+        }
+      },
+      "required": [
+        "ok",
+        "source"
+      ],
+      "additionalProperties": false
     }
   },
   "$id": "https://github.com/cascope-labs/cascope-core/schemas/asset-report.v1.json",

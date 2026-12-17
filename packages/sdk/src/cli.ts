@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type ChainKey, ScanError, makeClient, probeRpc, scan } from "@cascope/core";
+import {
+  type ChainKey,
+  ScanError,
+  cas20Activation,
+  makeClient,
+  probeRpc,
+  scan,
+} from "@cascope/core";
 import { CascopeApiError, CascopeClient } from "./client.js";
 import { formatReport } from "./format.js";
 
@@ -65,6 +72,11 @@ export async function main(
       const mark = r.status === "ok" ? "✓" : r.required ? "✗" : "–";
       log(`${mark} ${r.check.padEnd(40)} ${r.detail}`);
     }
+    const act = await cas20Activation(makeClient(chain, rpc)).catch(() => null);
+    if (act)
+      log(
+        `– CAS20 on ${chain}: asset ${act.asset ? "active" : "not active"}, stablecoin ${act.stablecoin ? "active" : "not active"}, policy registry ${act.policyRegistry ? "active" : "not active"}`,
+      );
     if (!process.env.ETHERSCAN_API_KEY)
       log("– ETHERSCAN_API_KEY not set (optional): verified source and creator show as unknown");
     return failed ? 1 : 0;
