@@ -11,6 +11,8 @@ export interface AnvilFixtures {
 declare module "vitest" {
   export interface ProvidedContext {
     anvil: AnvilFixtures | null;
+    /** BSC mainnet fork with fixtures + PancakeSwap pools. Only when BSC_RPC_URL is set. */
+    fork: AnvilFixtures | null;
   }
 }
 
@@ -36,14 +38,26 @@ export default async function setup({ provide }: GlobalSetupContext) {
       );
     console.warn("[anvil.setup] Foundry or fixtures/lib missing: anvil tests will be skipped");
     provide("anvil", null);
+    provide("fork", null);
     return;
   }
+  const procs: ChildProcess[] = [];
+  provide("anvil", await startChain([], procs));
+  const forkUrl = process.env.BSC_RPC_URL;
+  provide("fork", forkUrl ? await startChain(["--fork-url", forkUrl], procs) : null);
+  if (!forkUrl)
+    console.warn("[anvil.setup] BSC_RPC_URL not set: mainnet-fork trading tests will be skipped");
+  return () => {
+    for (const p of procs) p.kill();
+  };
+}
+
+/** Start anvil, wait for it, deploy the fixtures. On a BSC fork the deploy also seeds PancakeSwap pools. */
+async function startChain(extra: string[], procs: ChildProcess[]): Promise<AnvilFixtures> {
   const port = 20_000 + Math.floor(Math.random() * 10_000);
   const rpcUrl = `http://127.0.0.1:${port}`;
-  const anvil: ChildProcess = spawn("anvil", ["--port", String(port), "--silent"], {
-    stdio: "ignore",
-  });
-  for (let i = 0; i < 50; i++) {
+  procs.push(spawn("anvil", ["--port", String(port), "--silent", ...extra], { stdio: "ignore" }));
+  for (let i = 0; i < 300; i++) {
     try {
       const r = await fetch(rpcUrl, {
         method: "POST",
@@ -54,6 +68,7 @@ export default async function setup({ provide }: GlobalSetupContext) {
     } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
+  const fork = extra.includes("--fork-url");
   execFileSync(
     "forge",
     [
@@ -64,18 +79,16 @@ export default async function setup({ provide }: GlobalSetupContext) {
       "--private-key",
       ANVIL_KEY,
       "--broadcast",
+      ...(fork ? ["--slow"] : []),
     ],
     {
       cwd: FIXTURES,
-      env: { ...process.env, NO_DEX: "true" },
+      env: { ...process.env, ...(fork ? {} : { NO_DEX: "true" }) },
       stdio: "ignore",
     },
   );
   const addresses = JSON.parse(
     readFileSync(resolve(FIXTURES, "addresses.anvil.json"), "utf8"),
   ) as Record<string, string>;
-  provide("anvil", { rpcUrl, addresses });
-  return () => {
-    anvil.kill();
-  };
+  return { rpcUrl, addresses };
 }

@@ -1,4 +1,6 @@
 import type { Address, Hex } from "viem";
+import type { HolderShare } from "./holders.js";
+import type { LiquidityInfo, TradingInfo } from "./trading.js";
 
 /** Where a fact came from. Shown next to every finding. */
 export type Source = "rpc" | "bytecode" | "sim" | "indexer" | "explorer" | "spec-sim";
@@ -105,6 +107,10 @@ export interface AssetReport {
   proxy: ProxyInfo;
   permissions: Permission[];
   flags: Flag[];
+  /** Trade simulation (absent when the scan ran with simulate: false). */
+  trading?: TradingInfo;
+  liquidity?: LiquidityInfo | null;
+  holders?: HolderShare[];
   /** Function selectors found in the code we analysed (proxy + implementation). */
   selectors: Hex[];
   limits: string[];

@@ -14,6 +14,7 @@ const deployer = () => A("deployer");
 async function run(key: string, hints = true): Promise<AssetReport> {
   return scan(client as PublicClient, A(key), {
     explorerApiKey: "",
+    simulate: false,
     hints: hints ? { creator: deployer() } : undefined,
   });
 }
@@ -108,7 +109,7 @@ describe.skipIf(!fx)("scan on anvil fixtures", () => {
 
   it("C7 EOA and non-token contract give clean errors", async () => {
     await expect(
-      scan(client as PublicClient, deployer(), { explorerApiKey: "" }),
+      scan(client as PublicClient, deployer(), { explorerApiKey: "", simulate: false }),
     ).rejects.toMatchObject({ code: "not_contract" });
     // A contract whose code is a single STOP: every call succeeds with empty return data.
     const stub = "0x00000000000000000000000000000000000c0de1";
@@ -122,7 +123,9 @@ describe.skipIf(!fx)("scan on anvil fixtures", () => {
         params: [stub, "0x00"],
       }),
     });
-    await expect(scan(client as PublicClient, stub, { explorerApiKey: "" })).rejects.toMatchObject({
+    await expect(
+      scan(client as PublicClient, stub, { explorerApiKey: "", simulate: false }),
+    ).rejects.toMatchObject({
       code: "not_token",
     });
   });

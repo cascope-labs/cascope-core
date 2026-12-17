@@ -1,6 +1,7 @@
 export * from "./address.js";
 export * from "./bytecode.js";
 export * from "./chains.js";
+export * from "./holders.js";
 export * from "./ownership.js";
 export * from "./probes.js";
 export * from "./proxy.js";
@@ -9,4 +10,5 @@ export * from "./rpc.js";
 export * from "./scan.js";
 export * from "./signatures.js";
 export * from "./sources.js";
+export * from "./trading.js";
 export * from "./verified.js";

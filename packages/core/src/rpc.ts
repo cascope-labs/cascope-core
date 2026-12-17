@@ -6,6 +6,8 @@ export function makeClient(chain: ChainKey, rpcUrl?: string): PublicClient {
   const cfg = CHAINS[chain];
   return createPublicClient({
     chain: cfg.viemChain,
+    // Never reuse a cached block number: a scan must reflect the latest state.
+    cacheTime: 0,
     transport: http(rpcUrl ?? cfg.defaultRpc, { timeout: 20_000, retryCount: 1 }),
   }) as PublicClient;
 }

@@ -24,6 +24,34 @@ try {
       console.log(
         `  ● ${p.label} [${p.callableBy}${p.holder ? ` ${p.holder}` : ""}]\n      ${p.evidence.join("\n      ")}`,
       );
+    const t = r.trading;
+    if (t) {
+      const step = (n: string, x?: { ok: boolean; taxPct: number | null; revert?: string }) =>
+        x
+          ? `${n} ${x.ok ? "ok" : `FAILS (${x.revert})`}${x.taxPct !== null && x.ok ? ` tax ${x.taxPct}%` : ""}`
+          : `${n} -`;
+      console.log(`trading: ${t.venue}${t.note ? ` (${t.note})` : ""}`);
+      if (t.buy)
+        console.log(
+          `  ${step("buy", t.buy)} | ${step("transfer", t.transfer)} | ${step("sell", t.sell)}`,
+        );
+      if (t.roundTrip)
+        console.log(
+          `  round trip: ${Number(t.roundTrip.inWei) / 1e18} BNB in, ${t.roundTrip.lossPct}% lost (fees + tax + price impact)`,
+        );
+      if (t.statedTax)
+        console.log(
+          `  Flap stated tax ${t.statedTax.buyPct}% / ${t.statedTax.sellPct}%, curve progress ${t.flapProgressPct}%`,
+        );
+    }
+    if (r.liquidity)
+      console.log(
+        `liquidity: $${r.liquidity.liquidityUsd ?? "?"}  LP burned ${r.liquidity.lpBurnedPct}%  pair ${r.liquidity.pair}`,
+      );
+    if (r.holders?.length)
+      console.log(
+        `known holders: ${r.holders.map((h) => `${h.role === "curve" ? "Flap curve (unsold)" : h.role} ${h.pct}%`).join(", ")}`,
+      );
     for (const f of r.flags) console.log(`  ⚑ ${f.text}`);
   }
 } catch (e) {

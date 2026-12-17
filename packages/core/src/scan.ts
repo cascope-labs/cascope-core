@@ -1,12 +1,15 @@
 import { type Address, type Hex, type PublicClient, erc20Abi } from "viem";
 import { parseAddress } from "./address.js";
 import { extractSelectors, hasCas20Prefix } from "./bytecode.js";
+import { knownHolderShares } from "./holders.js";
 import { readOwnership } from "./ownership.js";
 import { findOwnerRestore, probeAccess } from "./probes.js";
 import { detectProxy } from "./proxy.js";
 import type { AssetReport, CallableBy, Flag, Permission, ProxyInfo } from "./report.js";
 import { ScanError } from "./report.js";
 import { PERMISSIONS, PERMISSION_SELECTORS, STANDARD_SELECTORS } from "./signatures.js";
+import type { TradingInfo } from "./trading.js";
+import { DEX, simulateTrading } from "./trading.js";
 import { explorerInfo } from "./verified.js";
 
 export interface ScanOptions {
@@ -16,6 +19,12 @@ export interface ScanOptions {
   hints?: { creator?: Address; previousOwners?: Address[] };
   /** Etherscan v2 key for verified source + creator. Defaults to ETHERSCAN_API_KEY. */
   explorerApiKey?: string;
+  /** Run the buy/transfer/sell simulation (default true). */
+  simulate?: boolean;
+  /** DEX addresses to use when the client's chain id is not 56/97 (e.g. 56 for a local mainnet fork). */
+  dexChainId?: 56 | 97;
+  /** BNB per simulated buy (default 0.01 BNB). */
+  simAmountWei?: bigint;
 }
 
 export const LIMITS = [
@@ -184,6 +193,27 @@ export async function scan(
   }
   permissions.push(rr);
 
+  const sim =
+    opts.simulate === false || cas20
+      ? null
+      : await simulateTrading(client, address, chainId, blockNumber, {
+          dexChainId: opts.dexChainId,
+          amountInWei: opts.simAmountWei,
+        });
+  const creator = explorer.creator ?? opts.hints?.creator ?? null;
+  const holders = await knownHolderShares(
+    client,
+    address,
+    totalSupply,
+    {
+      owner: ownership.owner,
+      creator,
+      pool: sim?.liquidity?.pair ?? null,
+      curve: sim?.trading.venue === "flap-curve" ? flapPortalFor(chainId, opts.dexChainId) : null,
+    },
+    blockNumber,
+  );
+
   return {
     reportVersion: 1,
     address,
@@ -198,12 +228,14 @@ export async function scan(
       totalSupply: totalSupply.toString(),
       verifiedSource: explorer.verified,
       contractName: explorer.contractName,
-      creator: explorer.creator ?? opts.hints?.creator ?? null,
+      creator,
     },
     ownership,
     proxy,
     permissions,
-    flags: buildFlags(permissions, ownership, proxy, cas20),
+    flags: [...buildFlags(permissions, ownership, proxy, cas20), ...tradingFlags(sim?.trading)],
+    ...(sim ? { trading: sim.trading, liquidity: sim.liquidity } : {}),
+    holders,
     selectors,
     limits: [
       ...LIMITS,
@@ -256,4 +288,42 @@ function buildFlags(
     });
   if (cas20) flags.push({ code: "cas20", text: "Native CAS20 asset." });
   return flags;
+}
+
+function tradingFlags(t: TradingInfo | undefined): Flag[] {
+  if (!t) return [];
+  const f: Flag[] = [];
+  if (t.venue === "none")
+    return [
+      { code: "no_trading_sim", text: `Trading not simulated: ${t.note ?? "no pool found"}.` },
+    ];
+  if (t.buy && !t.buy.ok) f.push({ code: "buy_fails", text: `Buying fails: ${t.buy.revert}.` });
+  if (t.sell && !t.sell.ok)
+    f.push({
+      code: "sell_fails",
+      text: `Selling fails (possible honeypot): ${t.sell.directTransferRevert ?? t.sell.revert}.`,
+      evidence: t.sell.revert,
+    });
+  if (t.transfer && !t.transfer.ok)
+    f.push({
+      code: "transfer_fails",
+      text: `Wallet-to-wallet transfer fails: ${t.transfer.revert}.`,
+    });
+  const high = (n: number | null | undefined) => n !== null && n !== undefined && n >= 10;
+  if (high(t.buy?.taxPct)) f.push({ code: "buy_tax", text: `Buy tax about ${t.buy?.taxPct}%.` });
+  if (high(t.sell?.taxPct))
+    f.push({ code: "sell_tax", text: `Sell tax about ${t.sell?.taxPct}%.` });
+  if (high(t.transfer?.taxPct))
+    f.push({ code: "transfer_tax", text: `Transfer tax about ${t.transfer?.taxPct}%.` });
+  if (t.statedTax && (t.statedTax.buyPct >= 10 || t.statedTax.sellPct >= 10))
+    f.push({
+      code: "stated_tax",
+      text: `Flap tax ${t.statedTax.buyPct}% buy / ${t.statedTax.sellPct}% sell.`,
+    });
+  return f;
+}
+
+function flapPortalFor(chainId: number, dexChainId?: 56 | 97): Address | null {
+  const id = dexChainId ?? (chainId === 56 || chainId === 97 ? chainId : undefined);
+  return id ? (DEX[id].flapPortal ?? null) : null;
 }
