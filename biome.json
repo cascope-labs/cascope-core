@@ -1,6 +1,30 @@
 {
   "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
-  "files": { "ignore": ["**/dist/**", "**/node_modules/**"] },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
-  "linter": { "enabled": true, "rules": { "recommended": true } }
+  "files": {
+    "ignore": [
+      "**/dist/**",
+      "**/node_modules/**",
+      "fixtures/lib/**",
+      "fixtures/out/**",
+      "fixtures/cache/**",
+      "fixtures/broadcast/**",
+      "fixtures/addresses.anvil.json"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true
+    }
+  },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  }
 }
