@@ -11,7 +11,8 @@ contract DeployFixtures is Script, FixtureSetup {
     function run() external {
         uint256 liq = vm.envOr("FIXTURE_LIQ_WEI", uint256(0.004 ether));
         uint256 forkOf = vm.envOr("FORK_OF_CHAIN", block.chainid);
-        IPancakeRouter router = IPancakeRouter(_router(forkOf));
+        // NO_DEX=true: plain anvil without PancakeSwap (scanner tests). Otherwise needs a BSC (fork) chain.
+        IPancakeRouter router = vm.envOr("NO_DEX", false) ? IPancakeRouter(address(0)) : IPancakeRouter(_router(forkOf));
 
         vm.startBroadcast();
         (, address deployer,) = vm.readCallers();

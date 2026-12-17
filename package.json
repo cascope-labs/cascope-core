@@ -15,7 +15,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "probe": "tsx scripts/doctor.ts",
-    "fixtures:test": "cd fixtures && ./install-deps.sh && forge test"
+    "fixtures:test": "cd fixtures && ./install-deps.sh && forge test",
+    "scan": "tsx scripts/scan.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",

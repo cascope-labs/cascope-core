@@ -55,6 +55,7 @@ abstract contract FixtureSetup {
         revert("unsupported chain");
     }
 
+    /// @param router PancakeSwap V2 router, or address(0) to skip liquidity (plain local chain).
     /// @param liqWei BNB added as liquidity per token.
     /// @param lp     who receives the LP tokens.
     function _deployAll(IPancakeRouter router, uint256 liqWei, address lp) internal returns (Deployed memory d) {
@@ -76,6 +77,14 @@ abstract contract FixtureSetup {
             d.honeypot, d.tax99, d.hiddenMint, d.blacklist, d.pausable, d.fakeRenounce, d.maxTx,
             d.proxy, d.clean1, d.clean2, d.clean3, address(0), address(0)
         ];
+        if (address(router) != address(0)) _addLiquidity(d, all, router, liqWei, lp);
+        // Renounce: FakeRenounce looks renounced (but can be restored), Clean2 really is.
+        IFixtureToken(d.fakeRenounce).renounceOwnership();
+        IFixtureToken(d.clean2).renounceOwnership();
+    }
+
+    /// Seeds a PancakeSwap V2 BNB pair per token and marks pairs on the tokens that need them.
+    function _addLiquidity(Deployed memory d, address[13] memory all, IPancakeRouter router, uint256 liqWei, address lp) internal {
         IPancakeFactory factory = IPancakeFactory(router.factory());
         address wbnb = router.WETH();
         for (uint256 i; i < 11; i++) {
@@ -88,8 +97,5 @@ abstract contract FixtureSetup {
         IFixtureToken(d.honeypot).setPair(factory.getPair(d.honeypot, wbnb), true);
         IFixtureToken(d.tax99).setPair(factory.getPair(d.tax99, wbnb), true);
         IFixtureToken(d.fakeRenounce).setPair(factory.getPair(d.fakeRenounce, wbnb), true);
-        // Renounce: FakeRenounce looks renounced (but can be restored), Clean2 really is.
-        IFixtureToken(d.fakeRenounce).renounceOwnership();
-        IFixtureToken(d.clean2).renounceOwnership();
     }
 }
