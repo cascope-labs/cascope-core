@@ -1,0 +1,17 @@
+{
+  "name": "@cascope/core",
+  "version": "0.0.1",
+  "description": "CAScope scan engine: token permissions, ownership and proxy analysis for BNB Chain",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": { "viem": "^2.21.0" }
+}

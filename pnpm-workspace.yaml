@@ -1,0 +1,6 @@
+packages:
+  - "packages/*"
+# Install scripts denied: both tools ship prebuilt binaries as optional deps, and lint/tests pass without the scripts.
+allowBuilds:
+  "@biomejs/biome": false
+  esbuild: false
