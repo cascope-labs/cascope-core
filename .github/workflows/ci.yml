@@ -19,6 +19,8 @@ jobs:
       - run: ./fixtures/install-deps.sh
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Report schema is up to date
+        run: pnpm schema && git diff --exit-code schemas/
       - run: pnpm typecheck
       - run: pnpm test
       - name: Trading tests on a BSC mainnet fork (public RPC; soft)

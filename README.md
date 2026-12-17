@@ -6,14 +6,16 @@
 
 ## Packages
 
-| Package | Status |
+| Package | What |
 |---|---|
-| `@cascope/core` | chain config, address validation, launch sources, RPC probe |
-| `fixtures/` | Foundry fixture tokens (8 bad + 3 clean) used to test the scanner. See [fixtures/README.md](fixtures/README.md) |
-| `@cascope/simulator` | planned |
+| `@cascope/core` | `scan()`: ownership, proxy, permissions with access probes, reversible-renounce check, trade simulation (Flap curve + PancakeSwap V2), liquidity, known holders. See [docs/scanner.md](docs/scanner.md) |
+| `@cascope/api` | REST API with cache, per-IP rate limit and a scan queue. See [docs/api.md](docs/api.md) |
+| `@cascope/sdk` | API client, report formatter and the `cascope` CLI |
 | `@cascope/cas20` | planned (research in [`cas20-research`](https://github.com/cascope-labs/cas20-research)) |
 | `@cascope/indexer` | planned |
-| `@cascope/api` | planned |
+| `fixtures/` | Foundry fixture tokens (8 bad + 3 clean) used to test the scanner. See [fixtures/README.md](fixtures/README.md) |
+
+Report format: [`schemas/asset-report.v1.json`](schemas/asset-report.v1.json).
 
 ## Develop
 
@@ -22,9 +24,11 @@ pnpm install
 pnpm test        # unit tests
 pnpm lint        # biome
 pnpm probe       # probe your RPC (set BSC_RPC_URL) and local tools
+pnpm scan 0x…    # scan a token (add --json for the full report)
+pnpm api         # run the API on 127.0.0.1:8787
 ```
 
-Requires Node 18.18+ (20+ recommended), pnpm 12, and [Foundry](https://book.getfoundry.sh/) (`anvil`) for simulation.
+Requires Node 22, pnpm 12, and [Foundry](https://book.getfoundry.sh/) (`anvil`) for simulation.
 
 ## What a scan is not
 

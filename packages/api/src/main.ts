@@ -1,0 +1,32 @@
+import { type ChainKey, makeClient } from "@cascope/core";
+import { serve } from "@hono/node-server";
+import type { PublicClient } from "viem";
+import { createApp } from "./app.js";
+
+const env = process.env;
+const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
+
+const clients: Partial<Record<ChainKey, PublicClient>> = {
+  bsc: makeClient("bsc", env.BSC_RPC_URL),
+};
+if (env.ENABLE_TESTNET === "1")
+  clients["bsc-testnet"] = makeClient("bsc-testnet", env.BSC_TESTNET_RPC_URL);
+
+const app = createApp({
+  clients,
+  scanOptions: () => ({ explorerApiKey: env.ETHERSCAN_API_KEY }),
+  cacheTtlMs: num(env.CACHE_TTL_SECONDS, 60) * 1000,
+  rateLimitPerMinute: num(env.RATE_LIMIT_PER_MINUTE, 30),
+  maxConcurrentScans: num(env.MAX_CONCURRENT_SCANS, 4),
+  trustProxy: env.TRUST_PROXY === "1",
+  corsOrigin: env.CORS_ORIGIN,
+});
+
+// Bind to localhost by default: put a TLS reverse proxy in front (smoke J3).
+const port = num(env.PORT, 8787);
+const hostname = env.HOST ?? "127.0.0.1";
+serve({ fetch: app.fetch, port, hostname }, () =>
+  console.log(
+    `cascope api on http://${hostname}:${port}  chains: ${Object.keys(clients).join(", ")}`,
+  ),
+);

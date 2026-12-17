@@ -47,11 +47,19 @@ export async function knownHolderShares(
         .catch(() => 0n),
     ),
   );
-  return entries
-    .map(([role, address], i) => ({
-      role,
-      address,
-      pct: Math.round(Number(((balances[i] ?? 0n) * 1_000_000n) / totalSupply)) / 10_000,
-    }))
-    .filter((h) => h.pct > 0 || h.role !== "burned");
+  const share = (v: bigint) => Math.round(Number((v * 1_000_000n) / totalSupply)) / 10_000;
+  const out: HolderShare[] = [];
+  let burned = 0n;
+  entries.forEach(([role, address], i) => {
+    if (role === "burned") burned += balances[i] ?? 0n;
+    else out.push({ role, address, pct: share(balances[i] ?? 0n) });
+  });
+  // 0x…dEaD and 0x0 together, reported once (under the dead address).
+  if (burned > 0n)
+    out.push({
+      role: "burned",
+      address: "0x000000000000000000000000000000000000dEaD",
+      pct: share(burned),
+    });
+  return out;
 }

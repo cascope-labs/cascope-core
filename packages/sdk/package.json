@@ -1,0 +1,36 @@
+{
+  "name": "@cascope/sdk",
+  "version": "0.0.1",
+  "description": "CAScope SDK and CLI: scan BNB Chain tokens for owner powers, taxes and honeypots",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "cascope": "dist/cli.js"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && chmod +x dist/cli.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cascope/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@cascope/api": "workspace:*",
+    "@hono/node-server": "^2.1.13",
+    "viem": "^2.58.13",
+    "vitest": "^2.1.9"
+  }
+}

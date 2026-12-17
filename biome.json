@@ -8,7 +8,8 @@
       "fixtures/out/**",
       "fixtures/cache/**",
       "fixtures/broadcast/**",
-      "fixtures/addresses.anvil.json"
+      "fixtures/addresses.anvil.json",
+      "schemas/**"
     ]
   },
   "formatter": {

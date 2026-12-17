@@ -3,6 +3,7 @@ import { foundry } from "viem/chains";
 import { describe, expect, inject, it } from "vitest";
 import type { AssetReport, PermissionId } from "../src/report.js";
 import { scan } from "../src/scan.js";
+import { expectValidReport } from "./schema.js";
 
 const fx = inject("anvil");
 const client = fx
@@ -12,11 +13,13 @@ const A = (k: string) => (fx?.addresses[k] ?? "") as Address;
 const deployer = () => A("deployer");
 
 async function run(key: string, hints = true): Promise<AssetReport> {
-  return scan(client as PublicClient, A(key), {
-    explorerApiKey: "",
-    simulate: false,
-    hints: hints ? { creator: deployer() } : undefined,
-  });
+  return expectValidReport(
+    await scan(client as PublicClient, A(key), {
+      explorerApiKey: "",
+      simulate: false,
+      hints: hints ? { creator: deployer() } : undefined,
+    }),
+  );
 }
 const perm = (r: AssetReport, id: PermissionId) => r.permissions.find((p) => p.id === id);
 const live = (r: AssetReport) =>

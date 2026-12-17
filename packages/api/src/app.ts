@@ -1,0 +1,136 @@
+import {
+  type AssetReport,
+  type ChainKey,
+  ScanError,
+  type ScanOptions,
+  parseAddress,
+  scan,
+} from "@cascope/core";
+import { Hono } from "hono";
+import type { PublicClient } from "viem";
+import { BusyError, RateLimiter, Semaphore, TtlCache } from "./limits.js";
+
+export interface ApiConfig {
+  /** One client per chain this API serves. Chains without a client return 400. */
+  clients: Partial<Record<ChainKey, PublicClient>>;
+  scanOptions?: (chain: ChainKey) => ScanOptions;
+  cacheTtlMs?: number;
+  rateLimitPerMinute?: number;
+  maxConcurrentScans?: number;
+  maxQueuedScans?: number;
+  /** Use the first X-Forwarded-For hop as the client IP (only behind your own reverse proxy). */
+  trustProxy?: boolean;
+  corsOrigin?: string;
+  /** Injectable for tests. */
+  scanFn?: typeof scan;
+}
+
+type ErrorCode =
+  | "invalid_address"
+  | "unknown_chain"
+  | "not_contract"
+  | "not_token"
+  | "rpc"
+  | "rate_limited"
+  | "busy"
+  | "not_found"
+  | "internal";
+const STATUS: Record<ErrorCode, 400 | 404 | 422 | 429 | 500 | 502 | 503> = {
+  invalid_address: 400,
+  unknown_chain: 400,
+  not_contract: 404,
+  not_found: 404,
+  not_token: 422,
+  rate_limited: 429,
+  internal: 500,
+  rpc: 502,
+  busy: 503,
+};
+const MESSAGES: Partial<Record<ErrorCode, string>> = {
+  rpc: "The chain RPC failed or timed out. Try again shortly.",
+  busy: "Too many scans in progress. Try again shortly.",
+  internal: "Internal error.",
+};
+
+const body = (code: ErrorCode, message?: string) => ({
+  error: { code, message: message ?? MESSAGES[code] ?? code },
+});
+
+export function createApp(cfg: ApiConfig): Hono {
+  const app = new Hono();
+  const cache = new TtlCache<AssetReport>(cfg.cacheTtlMs ?? 60_000);
+  const limiter = new RateLimiter(cfg.rateLimitPerMinute ?? 30);
+  const sem = new Semaphore(cfg.maxConcurrentScans ?? 4, cfg.maxQueuedScans ?? 50);
+  const inflight = new Map<string, Promise<AssetReport>>();
+  const scanFn = cfg.scanFn ?? scan;
+  const chains = Object.keys(cfg.clients) as ChainKey[];
+
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("x-content-type-options", "nosniff");
+    c.header("cache-control", "no-store");
+    if (cfg.corsOrigin) c.header("access-control-allow-origin", cfg.corsOrigin);
+  });
+
+  app.use("/v1/*", async (c, next) => {
+    const fwd = cfg.trustProxy ? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
+    const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+    const ip = fwd || env?.incoming?.socket?.remoteAddress || "unknown";
+    const wait = limiter.take(ip);
+    if (wait > 0) {
+      c.header("retry-after", String(wait));
+      return c.json(body("rate_limited", `Rate limit reached. Retry in ${wait}s.`), 429);
+    }
+    await next();
+  });
+
+  app.get("/v1/health", (c) => c.json({ ok: true, chains }));
+
+  app.get("/v1/scan/:address", async (c) => {
+    const chain = (c.req.query("chain") ?? "bsc") as ChainKey;
+    const client = cfg.clients[chain];
+    if (!client)
+      return c.json(body("unknown_chain", `Unknown chain. Use one of: ${chains.join(", ")}.`), 400);
+    const parsed = parseAddress(c.req.param("address"));
+    if (!parsed.ok)
+      return c.json(body("invalid_address", `Not a valid address (${parsed.reason}).`), 400);
+
+    const key = `${chain}:${parsed.address}`;
+    const hit = cache.get(key);
+    if (hit) {
+      c.header("x-cache", "hit");
+      return c.json(hit);
+    }
+    try {
+      let p = inflight.get(key);
+      if (!p) {
+        p = sem
+          .run(() => scanFn(client, parsed.address, cfg.scanOptions?.(chain) ?? {}))
+          .finally(() => inflight.delete(key));
+        inflight.set(key, p);
+      }
+      const report = await p;
+      cache.set(key, report);
+      c.header("x-cache", "miss");
+      return c.json(report);
+    } catch (e) {
+      if (e instanceof BusyError) return c.json(body("busy"), 503);
+      if (e instanceof ScanError) {
+        // RPC errors can contain the RPC URL (with its key): never pass them through.
+        return e.code === "rpc"
+          ? c.json(body("rpc"), 502)
+          : c.json(body(e.code, e.message), STATUS[e.code]);
+      }
+      // Unknown failures are almost always the RPC (timeouts, HTTP errors). Log server-side only.
+      console.error("[scan]", key, e instanceof Error ? e.message.slice(0, 300) : e);
+      return c.json(body("rpc"), 502);
+    }
+  });
+
+  app.notFound((c) => c.json(body("not_found", "No such endpoint."), 404));
+  app.onError((e, c) => {
+    console.error("[api]", e instanceof Error ? e.message.slice(0, 300) : e);
+    return c.json(body("internal"), 500);
+  });
+  return app;
+}

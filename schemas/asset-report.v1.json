@@ -1,0 +1,637 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/AssetReport",
+  "definitions": {
+    "AssetReport": {
+      "type": "object",
+      "properties": {
+        "reportVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "address": {
+          "$ref": "#/definitions/Address"
+        },
+        "chainId": {
+          "type": "number"
+        },
+        "blockNumber": {
+          "type": "string"
+        },
+        "scannedAt": {
+          "type": "string"
+        },
+        "standard": {
+          "type": "string",
+          "enum": [
+            "bep20",
+            "cas20"
+          ]
+        },
+        "basics": {
+          "$ref": "#/definitions/Basics"
+        },
+        "ownership": {
+          "$ref": "#/definitions/Ownership"
+        },
+        "proxy": {
+          "$ref": "#/definitions/ProxyInfo"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Permission"
+          }
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Flag"
+          }
+        },
+        "trading": {
+          "$ref": "#/definitions/TradingInfo",
+          "description": "Trade simulation (absent when the scan ran with simulate: false)."
+        },
+        "liquidity": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LiquidityInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HolderShare"
+          }
+        },
+        "selectors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Hex"
+          },
+          "description": "Function selectors found in the code we analysed (proxy + implementation)."
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "reportVersion",
+        "address",
+        "chainId",
+        "blockNumber",
+        "scannedAt",
+        "standard",
+        "basics",
+        "ownership",
+        "proxy",
+        "permissions",
+        "flags",
+        "selectors",
+        "limits"
+      ],
+      "additionalProperties": false
+    },
+    "Address": {
+      "type": "string",
+      "description": "TypeScript type to use for `address` values",
+      "default": "`0x${string}`"
+    },
+    "Basics": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decimals": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "totalSupply": {
+          "type": "string"
+        },
+        "verifiedSource": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "contractName": {
+          "type": "string"
+        },
+        "creator": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Address"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "symbol",
+        "decimals",
+        "totalSupply",
+        "verifiedSource"
+      ],
+      "additionalProperties": false
+    },
+    "Ownership": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Address"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null = the token has no owner()/getOwner() function."
+        },
+        "ownerFunction": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "owner",
+            "getOwner",
+            null
+          ]
+        },
+        "renounced": {
+          "type": "boolean"
+        },
+        "ownerType": {
+          "$ref": "#/definitions/OwnerType"
+        },
+        "multisig": {
+          "type": "object",
+          "properties": {
+            "threshold": {
+              "type": "number"
+            },
+            "owners": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "threshold",
+            "owners"
+          ],
+          "additionalProperties": false
+        },
+        "timelockDelaySeconds": {
+          "type": "number"
+        },
+        "source": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Source"
+          }
+        }
+      },
+      "required": [
+        "owner",
+        "ownerFunction",
+        "renounced",
+        "ownerType",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "OwnerType": {
+      "type": "string",
+      "enum": [
+        "none",
+        "eoa",
+        "multisig",
+        "timelock",
+        "contract"
+      ]
+    },
+    "Source": {
+      "type": "string",
+      "enum": [
+        "rpc",
+        "bytecode",
+        "sim",
+        "indexer",
+        "explorer",
+        "spec-sim"
+      ],
+      "description": "Where a fact came from. Shown next to every finding."
+    },
+    "ProxyInfo": {
+      "type": "object",
+      "properties": {
+        "isProxy": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/definitions/ProxyKind"
+        },
+        "upgradeable": {
+          "type": "boolean",
+          "description": "Can the logic be replaced? Minimal clones (EIP-1167) cannot."
+        },
+        "implementation": {
+          "$ref": "#/definitions/Address"
+        },
+        "admin": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Address"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "beacon": {
+          "$ref": "#/definitions/Address"
+        },
+        "source": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Source"
+          }
+        }
+      },
+      "required": [
+        "isProxy",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "ProxyKind": {
+      "type": "string",
+      "enum": [
+        "eip1967-transparent",
+        "eip1967-uups",
+        "eip1967",
+        "beacon",
+        "minimal-clone"
+      ]
+    },
+    "Permission": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/PermissionId"
+        },
+        "label": {
+          "type": "string"
+        },
+        "present": {
+          "type": "string",
+          "enum": [
+            "yes",
+            "not_detected"
+          ],
+          "description": "\"not_detected\" never means \"absent\": obfuscated code can hide functions."
+        },
+        "callableBy": {
+          "$ref": "#/definitions/CallableBy"
+        },
+        "holder": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Address"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Source"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "present",
+        "evidence",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "PermissionId": {
+      "type": "string",
+      "enum": [
+        "mint",
+        "burn_from",
+        "pause",
+        "blacklist",
+        "set_fee",
+        "set_max_tx",
+        "set_max_wallet",
+        "trading_toggle",
+        "upgrade",
+        "renounce_reversible"
+      ]
+    },
+    "CallableBy": {
+      "type": "string",
+      "enum": [
+        "owner",
+        "admin",
+        "anyone",
+        "insider",
+        "restricted",
+        "nobody_now",
+        "not_tested"
+      ],
+      "description": "Who can actually use a permission, from eth_call probes: owner = works from owner() and reverts for a random address; admin = the proxy admin (upgrades); anyone = works from a random address; insider = a former owner/creator can use it although owner() reads zero; restricted = selector exists, but reverted for both (another role, or args we can't guess); nobody_now = owner is renounced and the call reverts for a random address; not_tested = no probe (no args we can build, or the check needs data we don't have)."
+    },
+    "Flag": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "short code, stable across versions"
+        },
+        "text": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "TradingInfo": {
+      "type": "object",
+      "properties": {
+        "venue": {
+          "type": "string",
+          "enum": [
+            "pancake-v2",
+            "flap-curve",
+            "none"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "description": "Why trading could not be simulated, when venue is \"none\" or a step was skipped."
+        },
+        "pair": {
+          "$ref": "#/definitions/Address"
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Address"
+          }
+        },
+        "amountInWei": {
+          "type": "string"
+        },
+        "buy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tokensOut": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "taxPct": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Tax measured against the venue's own quote, in percent (0–100). null = could not measure."
+            },
+            "revert": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "taxPct"
+          ]
+        },
+        "sell": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "quoteOut": {
+              "type": "string"
+            },
+            "directTransferRevert": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "taxPct": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Tax measured against the venue's own quote, in percent (0–100). null = could not measure."
+            },
+            "revert": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "taxPct"
+          ]
+        },
+        "transfer": {
+          "$ref": "#/definitions/SimStep"
+        },
+        "roundTrip": {
+          "type": "object",
+          "properties": {
+            "inWei": {
+              "type": "string"
+            },
+            "outWei": {
+              "type": "string"
+            },
+            "lossPct": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "inWei",
+            "outWei",
+            "lossPct"
+          ],
+          "additionalProperties": false,
+          "description": "Buy, then immediately sell 90% of the tokens (10% went to the transfer test). lossPct = share of the BNB value that did not come back: DEX/curve fees + taxes + price impact."
+        },
+        "statedTax": {
+          "type": "object",
+          "properties": {
+            "buyPct": {
+              "type": "number"
+            },
+            "sellPct": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "buyPct",
+            "sellPct"
+          ],
+          "additionalProperties": false,
+          "description": "Flap curve tokens declare their tax on the Portal (percent)."
+        },
+        "flapProgressPct": {
+          "type": "number"
+        },
+        "source": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "sim",
+              "rpc"
+            ]
+          }
+        }
+      },
+      "required": [
+        "venue",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "SimStep": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "taxPct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Tax measured against the venue's own quote, in percent (0–100). null = could not measure."
+        },
+        "revert": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok",
+        "taxPct"
+      ],
+      "additionalProperties": false
+    },
+    "LiquidityInfo": {
+      "type": "object",
+      "properties": {
+        "pair": {
+          "$ref": "#/definitions/Address"
+        },
+        "quoteToken": {
+          "$ref": "#/definitions/Address"
+        },
+        "quoteReserve": {
+          "type": "string"
+        },
+        "tokenReserve": {
+          "type": "string"
+        },
+        "liquidityUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Total pool value (both sides) in USD, null when no USD price is available."
+        },
+        "lpBurnedPct": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "pair",
+        "quoteToken",
+        "quoteReserve",
+        "tokenReserve",
+        "liquidityUsd",
+        "lpBurnedPct"
+      ],
+      "additionalProperties": false
+    },
+    "HolderShare": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "owner",
+            "creator",
+            "pool",
+            "curve",
+            "burned"
+          ],
+          "description": "curve = tokens held by a launchpad bonding curve (e.g. the Flap Portal), not an owner stake."
+        },
+        "address": {
+          "$ref": "#/definitions/Address"
+        },
+        "pct": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "role",
+        "address",
+        "pct"
+      ],
+      "additionalProperties": false
+    },
+    "Hex": {
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/cascope-labs/cascope-core/schemas/asset-report.v1.json",
+  "title": "CAScope AssetReport v1"
+}

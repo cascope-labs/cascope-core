@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "..",
+    "noEmit": true,
+    "paths": {
+      "@cascope/core": ["../core/src/index.ts"],
+      "@cascope/api": ["../api/src/index.ts"]
+    }
+  },
+  "include": ["src", "test", "../core/test/anvil.setup.ts"]
+}

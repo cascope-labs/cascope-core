@@ -13,6 +13,7 @@ import { describe, expect, inject, it } from "vitest";
 import type { AssetReport } from "../src/report.js";
 import { scan } from "../src/scan.js";
 import { SIM_RECEIVER, SIM_TRADER } from "../src/trading.js";
+import { expectValidReport } from "./schema.js";
 
 // Runs only when BSC_RPC_URL is set: a local anvil fork of BSC mainnet with the fixtures and real PancakeSwap pools.
 const fx = inject("fork");
@@ -52,8 +53,8 @@ const ownerAbi = parseAbi([
 const mined = async (h: Promise<`0x${string}`> | undefined) =>
   client?.waitForTransactionReceipt({ hash: (await h) as `0x${string}` });
 
-const run = (key: string): Promise<AssetReport> =>
-  scan(client as PublicClient, A(key), { explorerApiKey: "" });
+const run = async (key: string): Promise<AssetReport> =>
+  expectValidReport(await scan(client as PublicClient, A(key), { explorerApiKey: "" }));
 
 describe.skipIf(!fx)("trading simulation on a BSC mainnet fork", () => {
   it("D1 CLEAN1: buy, transfer and sell work, no tax", async () => {

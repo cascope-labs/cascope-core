@@ -1,0 +1,26 @@
+{
+  "name": "@cascope/api",
+  "version": "0.0.1",
+  "private": true,
+  "description": "CAScope REST API: token scans for BNB Chain",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node dist/main.js",
+    "dev": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@cascope/core": "workspace:*",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.3",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
+  }
+}
