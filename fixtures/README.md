@@ -30,7 +30,7 @@ Deploy to BSC testnet (needs about 0.1 tBNB in the `cascope-testnet` keystore wa
 
 ```bash
 BSC_TESTNET_RPC_URL=https://bsc-testnet-rpc.publicnode.com \
-forge script script/DeployFixtures.s.sol --rpc-url bsc_testnet --account cascope-testnet --broadcast --slow
+forge script script/DeployFixtures.s.sol --rpc-url bsc_testnet --account cascope-testnet --password-file /root/cascope/secrets/cascope-testnet.pass --broadcast --slow
 ```
 
 This writes `addresses.testnet.json`, which is committed. Local forks write `addresses.anvil.json` (ignored).
