@@ -73,7 +73,7 @@ describe.skipIf(!ok)("G6 watchlist alerts on anvil", () => {
       alerts.filter((a) => a.token === T[k]).map((a) => [a.kind, a.title]);
     expect(byToken("TAX99")).toEqual([["call_set_fee", "Change buy/sell tax: setFees(500, 9900)"]]);
     expect(byToken("BLACKLIST")).toEqual([
-      ["call_blacklist", `Block addresses: setBlacklist(${VICTIM}, true)`],
+      ["call_blacklist", `Block or freeze addresses: setBlacklist(${VICTIM}, true)`],
     ]);
     expect(byToken("PAUSABLE")).toEqual([["paused", "Token paused"]]);
     expect(byToken("HIDDENMINT")).toEqual([["owner_changed", "Ownership transferred"]]);

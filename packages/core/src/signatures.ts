@@ -25,6 +25,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
       "mintTo(address,uint256)",
       "issue(uint256)",
       "_mint(address,uint256)",
+      "minter_mint(address,uint256)",
     ],
   },
   {
@@ -40,11 +41,11 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   {
     id: "pause",
     label: "Pause all transfers",
-    signatures: ["pause()", "setPaused(bool)", "pauseTrading()"],
+    signatures: ["pause()", "setPaused(bool)", "setPause(bool)", "pauseTrading()"],
   },
   {
     id: "blacklist",
-    label: "Block addresses",
+    label: "Block or freeze addresses",
     signatures: [
       "setBlacklist(address,bool)",
       "blacklist(address,bool)",
@@ -55,6 +56,25 @@ export const PERMISSIONS: readonly PermissionDef[] = [
       "setBots(address[],bool)",
       "setBot(address,bool)",
       "setIsBlacklisted(address,bool)",
+      "setBlackList(address,bool)",
+      "blacklistAddress(address)",
+      "addBlacklist(address)",
+      "freeze(address)",
+      "freezeAccount(address)",
+      "freezeAccount(address,bool)",
+      "freezeAddress(address)",
+    ],
+  },
+  {
+    id: "seize",
+    label: "Take tokens from wallets",
+    signatures: [
+      "recoverFrozenFunds(address,uint256)",
+      "wipeFrozenAddress(address)",
+      "seize(address)",
+      "seize(address,uint256)",
+      "forceTransfer(address,address,uint256)",
+      "forcedTransfer(address,address,uint256)",
     ],
   },
   {
@@ -71,6 +91,10 @@ export const PERMISSIONS: readonly PermissionDef[] = [
       "updateFees(uint256,uint256)",
       "setFee(uint256)",
       "setTaxFeePercent(uint256)",
+      "setLiquidityFeePercent(uint256)",
+      "setTaxFeePercent(uint256,uint256)",
+      "setLiquidityFeePercent(uint256,uint256)",
+      "setSwapFees(address,uint256,uint256)",
     ],
   },
   {

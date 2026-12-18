@@ -436,6 +436,16 @@ export async function simulateTrading(
       liquidity: null,
     };
   const dex = DEX[dexId];
+  // Trades are priced in WBNB: "buying" it with itself would always fail and look like a finding.
+  if (token.toLowerCase() === dex.wbnb.toLowerCase())
+    return {
+      trading: {
+        venue: "none",
+        note: "this is wrapped BNB, the coin other tokens are traded against",
+        source: [],
+      },
+      liquidity: null,
+    };
   let amountIn = opts.amountInWei ?? 10n ** 16n;
 
   try {

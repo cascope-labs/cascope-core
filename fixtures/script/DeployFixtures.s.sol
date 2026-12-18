@@ -36,7 +36,8 @@ contract DeployFixtures is Script, FixtureSetup {
         vm.serializeAddress(k, "CLEAN1", d.clean1);
         vm.serializeAddress(k, "CLEAN2", d.clean2);
         vm.serializeAddress(k, "CLEAN3", d.clean3);
-        string memory json = vm.serializeAddress(k, "IMPOSTOR", d.impostor);
+        vm.serializeAddress(k, "IMPOSTOR", d.impostor);
+        string memory json = vm.serializeAddress(k, "FREEZER", d.freezer);
         // ADDRESSES_FILE: test runs write their own file, so suites can run side by side.
         string memory file =
             vm.envOr("ADDRESSES_FILE", string(block.chainid == 97 ? "./addresses.testnet.json" : "./addresses.anvil.json"));

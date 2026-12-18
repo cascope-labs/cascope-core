@@ -134,6 +134,12 @@ describe.skipIf(!fx)("trading simulation on a BSC mainnet fork", () => {
     expect(await client?.getBalance({ address: SIM_TRADER })).toBe(0n);
   });
 
+  it("WBNB itself: trading is skipped with a reason, not flagged as failing", async () => {
+    const r = await scan(client as PublicClient, "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c");
+    expect(r.trading).toMatchObject({ venue: "none" });
+    expect(r.flags.map((f) => f.code)).not.toContain("buy_fails");
+  });
+
   it("D6 token without a pool: trading skipped with a reason", async () => {
     // The proxy's V1 implementation is a token contract that was never given a pool.
     const r = await run("PROXY_IMPL_V1");

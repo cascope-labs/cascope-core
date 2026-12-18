@@ -164,3 +164,39 @@ contract Impostor is FixtureERC20, FixtureOwned {
         _mint(to, amount);
     }
 }
+
+/// FREEZER: issuer-style powers under less common names: freeze, take frozen funds, setPause,
+/// and a fee setter with one value per side.
+contract Freezer is FixtureERC20, FixtureOwned {
+    mapping(address => bool) public frozen;
+    bool public stopped;
+    uint256 public buyFee;
+    uint256 public sellFee;
+
+    constructor() {
+        _setOwner(msg.sender);
+        _init("CAScope Fixture Freezer", "FXFREEZE", SUPPLY, msg.sender);
+    }
+
+    function freeze(address account) external onlyOwner {
+        frozen[account] = true;
+    }
+
+    function recoverFrozenFunds(address from, uint256 amount) external onlyOwner {
+        require(frozen[from], "not frozen");
+        super._transfer(from, owner, amount);
+    }
+
+    function setPause(bool on) external onlyOwner {
+        stopped = on;
+    }
+
+    function setLiquidityFeePercent(uint256 buy_, uint256 sell_) external onlyOwner {
+        (buyFee, sellFee) = (buy_, sell_);
+    }
+
+    function _transfer(address from, address to, uint256 amount) internal override {
+        require(!stopped && !frozen[from] && !frozen[to], "frozen");
+        super._transfer(from, to, amount);
+    }
+}

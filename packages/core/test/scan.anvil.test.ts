@@ -100,6 +100,15 @@ describe.skipIf(!fx)("scan on anvil fixtures", () => {
     expect(live(r)).toEqual([id]);
   });
 
+  it("C5 FREEZER: freeze, take funds, setPause and two-sided fees under less common names", async () => {
+    const r = await run("FREEZER");
+    expect(live(r).sort()).toEqual(["blacklist", "pause", "set_fee"]);
+    for (const id of ["blacklist", "pause", "set_fee"] as const)
+      expect(perm(r, id)?.callableBy).toBe("owner");
+    // Reverts for the owner too, because the dummy wallet is not frozen: reported as restricted.
+    expect(perm(r, "seize")?.callableBy).toBe("restricted");
+  });
+
   it.each(["CLEAN1", "CLEAN2", "CLEAN3"])(
     "C6 %s has no active powers and no flags beyond renounced",
     async (key) => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {Honeypot, Tax99, HiddenMint, Blacklist, Pausable, FakeRenounce, MaxTx, Impostor} from "../src/Bad.sol";
+import {Honeypot, Tax99, HiddenMint, Blacklist, Pausable, FakeRenounce, MaxTx, Impostor, Freezer} from "../src/Bad.sol";
 import {FixtureProxy, ProxyTokenV1, ProxyTokenV2Trap} from "../src/Proxy.sol";
 import {Clean1, Clean2, Clean3} from "../src/Clean.sol";
 
@@ -48,6 +48,7 @@ abstract contract FixtureSetup {
         address clean2;
         address clean3;
         address impostor;
+        address freezer;
     }
 
     function _router(uint256 chainId) internal pure returns (address) {
@@ -74,6 +75,7 @@ abstract contract FixtureSetup {
         d.clean2 = address(new Clean2());
         d.clean3 = address(new Clean3());
         d.impostor = address(new Impostor());
+        d.freezer = address(new Freezer());
 
         address[13] memory all = [
             d.honeypot, d.tax99, d.hiddenMint, d.blacklist, d.pausable, d.fakeRenounce, d.maxTx,
