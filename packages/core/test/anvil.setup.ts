@@ -70,24 +70,39 @@ async function startChain(extra: string[], procs: ChildProcess[]): Promise<Anvil
   }
   const file = `out/addresses.${port}.json`;
   const fork = extra.includes("--fork-url");
-  execFileSync(
-    "forge",
-    [
-      "script",
-      "script/DeployFixtures.s.sol",
-      "--rpc-url",
-      rpcUrl,
-      "--private-key",
-      ANVIL_KEY,
-      "--broadcast",
-      ...(fork ? ["--slow"] : []),
-    ],
-    {
-      cwd: FIXTURES,
-      env: { ...process.env, ADDRESSES_FILE: `./${file}`, ...(fork ? {} : { NO_DEX: "true" }) },
-      stdio: "ignore",
-    },
-  );
+  // forge refuses (does not wait) while another suite's deploy holds its lock: try again.
+  for (let left = 60; ; left--) {
+    try {
+      execFileSync(
+        "forge",
+        [
+          "script",
+          "script/DeployFixtures.s.sol",
+          "--rpc-url",
+          rpcUrl,
+          "--private-key",
+          ANVIL_KEY,
+          "--broadcast",
+          ...(fork ? ["--slow"] : []),
+        ],
+        {
+          cwd: FIXTURES,
+          env: {
+            ...process.env,
+            ADDRESSES_FILE: `./${file}`,
+            FOUNDRY_BROADCAST: `out/broadcast.${port}`,
+            ...(fork ? {} : { NO_DEX: "true" }),
+          },
+          stdio: ["ignore", "ignore", "pipe"],
+        },
+      );
+      break;
+    } catch (e) {
+      const stderr = String((e as { stderr?: Buffer }).stderr ?? "");
+      if (!left || !stderr.includes("lock acquisition failed")) throw e;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
   const addresses = JSON.parse(readFileSync(resolve(FIXTURES, file), "utf8")) as Record<
     string,
     string
