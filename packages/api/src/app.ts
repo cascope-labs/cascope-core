@@ -176,6 +176,36 @@ export function createApp(cfg: ApiConfig): Hono {
     });
   });
 
+  app.get("/v1/alerts", (c) => {
+    if (!cfg.radar)
+      return c.json(body("not_found", "The Radar is not enabled on this server."), 404);
+    const chainId = radarChain(c.req.query("chain"));
+    if (chainId === null) return c.json(body("unknown_chain", "Unknown chain."), 400);
+    const limit = Number(c.req.query("limit") ?? 50);
+    const before = Number(c.req.query("before") ?? 0);
+    const tokenQ = c.req.query("token");
+    const token = tokenQ ? parseAddress(tokenQ) : null;
+    if (!Number.isInteger(limit) || !Number.isInteger(before) || (token && !token.ok))
+      return c.json(
+        body("invalid_address", "Bad query: limit/before must be integers, token an address."),
+        400,
+      );
+    const alerts = cfg.radar.listAlerts(chainId, {
+      limit,
+      before: before || undefined,
+      token: token?.ok ? token.address : undefined,
+    });
+    return c.json({ alerts, nextBefore: alerts.length ? alerts[alerts.length - 1]?.id : null });
+  });
+
+  app.get("/v1/watch", (c) => {
+    if (!cfg.radar)
+      return c.json(body("not_found", "The Radar is not enabled on this server."), 404);
+    const chainId = radarChain(c.req.query("chain"));
+    if (chainId === null) return c.json(body("unknown_chain", "Unknown chain."), 400);
+    return c.json({ watched: cfg.radar.listWatch(chainId) });
+  });
+
   app.notFound((c) => c.json(body("not_found", "No such endpoint."), 404));
   app.onError((e, c) => {
     console.error("[api]", e instanceof Error ? e.message.slice(0, 300) : e);

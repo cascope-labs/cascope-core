@@ -48,8 +48,42 @@ export interface ScanSummary {
   sellOk: boolean | null;
   buyTaxPct: number | null;
   sellTaxPct: number | null;
+  /** owner() at scan time (null = none or renounced). Optional in summaries stored before Day 8. */
+  owner?: string | null;
   /** one plain line for feeds */
   line: string;
+}
+
+export type Severity = "info" | "warn" | "high";
+
+export interface NewAlert {
+  chainId: number;
+  token: string;
+  kind: string;
+  severity: Severity;
+  title: string;
+  /** Plain-text lines (evidence). */
+  detail: string[];
+  blockNumber: bigint | null;
+  txHash: string;
+  logIndex: number;
+}
+
+export interface Alert extends Omit<NewAlert, "blockNumber"> {
+  id: number;
+  blockNumber: string | null;
+  createdAt: string;
+  label: string | null;
+  symbol: string | null;
+}
+
+export interface Watched {
+  chainId: number;
+  token: string;
+  label: string | null;
+  addedAt: string;
+  lastSummary: ScanSummary | null;
+  lastScanAt: string | null;
 }
 
 export interface RadarItem {
@@ -98,6 +132,34 @@ create table if not exists scans (
   primary key (chain_id, token)
 );
 create index if not exists scans_queue on scans (status, queued_at);
+create table if not exists watch (
+  chain_id integer not null,
+  token text not null,
+  label text,
+  added_at text not null,
+  added_by text,
+  last_summary text,
+  last_scan_at text,
+  primary key (chain_id, token)
+);
+create table if not exists alerts (
+  id integer primary key autoincrement,
+  chain_id integer not null,
+  token text not null,
+  kind text not null,
+  severity text not null check (severity in ('info','warn','high')),
+  title text not null,
+  detail text,
+  block_number integer,
+  tx_hash text not null,
+  log_index integer not null,
+  created_at text not null,
+  notified integer not null default 0,
+  notify_attempts integer not null default 0,
+  unique (chain_id, tx_hash, log_index, kind)
+);
+create index if not exists alerts_chain on alerts (chain_id, id desc);
+create index if not exists alerts_notify on alerts (notified, id);
 `;
 
 /** SQLite store shared by the indexer (writer) and the API (reader). WAL mode: readers never block the writer. */
@@ -304,6 +366,108 @@ export class RadarStore {
     return rows.map(toItem);
   }
 
+  // --- watchlist ---------------------------------------------------------
+
+  addWatch(chainId: number, token: string, label: string | null, by: string | null): boolean {
+    const r = this.q(
+      "insert into watch (chain_id, token, label, added_at, added_by) values (?, ?, ?, ?, ?) on conflict do nothing",
+    ).run(chainId, token, label, new Date().toISOString(), by);
+    return Number(r.changes) > 0;
+  }
+
+  removeWatch(chainId: number, token: string): boolean {
+    return (
+      Number(
+        this.q("delete from watch where chain_id = ? and lower(token) = lower(?)").run(
+          chainId,
+          token,
+        ).changes,
+      ) > 0
+    );
+  }
+
+  listWatch(chainId: number): Watched[] {
+    return (
+      this.q("select * from watch where chain_id = ? order by added_at").all(chainId) as Record<
+        string,
+        unknown
+      >[]
+    ).map(toWatched);
+  }
+
+  setWatchSummary(chainId: number, token: string, summary: ScanSummary): void {
+    this.q(
+      "update watch set last_summary = ?, last_scan_at = ? where chain_id = ? and token = ?",
+    ).run(JSON.stringify(summary), new Date().toISOString(), chainId, token);
+  }
+
+  // --- alerts --------------------------------------------------------------
+
+  insertAlert(a: NewAlert): boolean {
+    const r = this.q(
+      `insert into alerts (chain_id, token, kind, severity, title, detail, block_number, tx_hash, log_index, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing`,
+    ).run(
+      a.chainId,
+      a.token,
+      a.kind,
+      a.severity,
+      a.title,
+      JSON.stringify(a.detail),
+      a.blockNumber,
+      a.txHash,
+      a.logIndex,
+      new Date().toISOString(),
+    );
+    return Number(r.changes) > 0;
+  }
+
+  listAlerts(
+    chainId: number,
+    opts: { limit?: number; before?: number; token?: string } = {},
+  ): Alert[] {
+    const where = ["a.chain_id = ?"];
+    const args: (string | number)[] = [chainId];
+    if (opts.before) {
+      where.push("a.id < ?");
+      args.push(opts.before);
+    }
+    if (opts.token) {
+      where.push("lower(a.token) = lower(?)");
+      args.push(opts.token);
+    }
+    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    return (
+      this.db
+        .prepare(
+          `select a.*, w.label, w.last_summary from alerts a
+           left join watch w on w.chain_id = a.chain_id and w.token = a.token
+           where ${where.join(" and ")} order by a.id desc limit ${limit}`,
+        )
+        .all(...args) as Record<string, unknown>[]
+    ).map(toAlert);
+  }
+
+  /** Oldest alerts not yet delivered (notified = 0). */
+  pendingNotifications(limit = 5): Alert[] {
+    return (
+      this.q(
+        `select a.*, w.label, w.last_summary from alerts a
+         left join watch w on w.chain_id = a.chain_id and w.token = a.token
+         where a.notified = 0 order by a.id limit ?`,
+      ).all(limit) as Record<string, unknown>[]
+    ).map(toAlert);
+  }
+
+  /** ok: delivered. Failed: retried up to `maxAttempts`, then marked -1 (given up). */
+  markNotified(id: number, ok: boolean, maxAttempts = 5): void {
+    if (ok) this.q("update alerts set notified = 1 where id = ?").run(id);
+    else
+      this.q(
+        "update alerts set notify_attempts = notify_attempts + 1, notified = case when notify_attempts + 1 >= ? then -1 else 0 end where id = ?",
+      ).run(maxAttempts, id);
+  }
+
   counts(chainId: number): { confirmed: number; pending: number } {
     const rows = this.q(
       "select status, count(*) n from items where chain_id = ? group by status",
@@ -315,6 +479,36 @@ export class RadarStore {
     for (const r of rows) out[r.status] = Number(r.n);
     return out;
   }
+}
+
+function toAlert(r: Record<string, unknown>): Alert {
+  const summary = r.last_summary ? (JSON.parse(String(r.last_summary)) as ScanSummary) : null;
+  return {
+    id: Number(r.id),
+    chainId: Number(r.chain_id),
+    token: String(r.token),
+    kind: String(r.kind),
+    severity: r.severity as Severity,
+    title: String(r.title),
+    detail: r.detail ? (JSON.parse(String(r.detail)) as string[]) : [],
+    blockNumber: r.block_number === null ? null : String(r.block_number),
+    txHash: String(r.tx_hash),
+    logIndex: Number(r.log_index),
+    createdAt: String(r.created_at),
+    label: (r.label as string) ?? null,
+    symbol: summary?.symbol ?? null,
+  };
+}
+
+function toWatched(r: Record<string, unknown>): Watched {
+  return {
+    chainId: Number(r.chain_id),
+    token: String(r.token),
+    label: (r.label as string) ?? null,
+    addedAt: String(r.added_at),
+    lastSummary: r.last_summary ? (JSON.parse(String(r.last_summary)) as ScanSummary) : null,
+    lastScanAt: (r.last_scan_at as string) ?? null,
+  };
 }
 
 function toItem(r: Record<string, unknown>): RadarItem {

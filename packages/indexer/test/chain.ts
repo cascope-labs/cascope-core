@@ -85,6 +85,7 @@ export async function startAnvil() {
   return {
     rpcUrl,
     client,
+    wallet,
     emitter,
     emit,
     deploy,

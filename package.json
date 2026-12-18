@@ -20,7 +20,8 @@
     "schema": "tsx scripts/gen-schema.ts",
     "cascope": "tsx packages/sdk/src/cli.ts",
     "api": "tsx packages/api/src/main.ts",
-    "indexer": "tsx packages/indexer/src/main.ts"
+    "indexer": "tsx packages/indexer/src/main.ts",
+    "watch": "tsx packages/indexer/src/watch-cli.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",

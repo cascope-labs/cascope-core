@@ -22,7 +22,7 @@ Quote assets (WBNB, USDT, BUSD, USDC, ETH, BTCB, CAKE, U, USD1): a pool of two q
 
 ## Confirmations and reorgs
 
-Every block up to the **cursor** is final in the database. Each poll (default 2 s):
+Every block up to the **cursor** is final in the database. Each poll (default 2 s) reads up to 2 blocks behind the reported head, because load-balanced public RPCs reject a range that ends past a lagging backend's head:
 
 1. Catch up from the cursor in chunks.
 2. Launches at least `CONFIRMATIONS` blocks deep (default 15, about 7 s) are stored as `confirmed`, queued for a scan, and the cursor moves to `head - CONFIRMATIONS`.
@@ -53,6 +53,9 @@ RADAR_DB=data/radar.db pnpm api               # the API serves /v1/radar from th
 | `LOG_CHUNK` | 2000 | blocks per `eth_getLogs` |
 | `SCAN_CONCURRENCY` / `SCANS_PER_MINUTE` | 2 / 30 | |
 | `ETHERSCAN_API_KEY` | none | verified source, creator, CAS20 role history |
+| `WATCH_TX_SCAN` | `1` | `0` turns off the admin-call detector |
+| `WATCH_RESCAN_MINUTES` | 30 | backstop re-scan of every watched token |
+| `TELEGRAM_*` | none | see Telegram below |
 
 Logs never contain the RPC URL (it can carry a key); errors are cleaned of URLs.
 
@@ -64,3 +67,37 @@ Logs never contain the RPC URL (it can carry a key); errors are cleaned of URLs.
 ## Tests
 
 `packages/indexer/test` runs on its own anvil chain with `fixtures/src/RadarEmitter.sol`, which emits the same events (same topic0) as the real sources: decoding (G2/G3 shape), restart from the cursor and a crash in the middle of a tick (G1), a reorg replayed with `evm_snapshot`/`evm_revert` (G4), a 200-token burst drained under the rate limit (G5).
+
+## Watchlist and alerts (Day 8)
+
+Watched tokens are checked on **confirmed** blocks only, so an alert is never taken back. Three detectors:
+
+| Detector | Catches | How |
+|---|---|---|
+| Admin events | ownership transfer/renounce, pause/unpause, proxy upgrade, proxy admin change, roles granted/revoked, CAS20 policy change, CAS20 pause, last admin renounced, supply cap, multiplier | `eth_getLogs` on the watched tokens, admin event topics only |
+| Admin calls | changes that emit **no event**: `setFees`, `setBlacklist`, `setMaxTx`, `mint`, … (the scanner's permission table), plus any unrecognised function called by the owner | every transaction in each new block (`getBlock` with transactions) sent to a watched token; only successful ones (receipt checked); arguments decoded |
+| Re-scan diff | the result of a change: new active powers, selling now fails, buy/sell tax change ≥ 1 point, owner change, new notes | full `scan()` of the token after any event/call, and every `WATCH_RESCAN_MINUTES` (default 30) as a backstop for changes made through another contract |
+
+A new token on the watchlist gets a baseline scan first: what is already there is not an alert. One action gives one alert: a call whose transaction also emitted an admin event is reported once, and an ownership event is not repeated by the diff.
+
+Manage the list with the CLI or (admins only) the Telegram bot:
+
+```bash
+pnpm watch add 0x… "label"            # CHAIN=bsc-testnet for testnet
+pnpm watch remove 0x…
+pnpm watch list
+```
+
+Cost: the transaction scan reads every block in full (about 2 requests a second on mainnet). Turn it off with `WATCH_TX_SCAN=0` (events and re-scans still work). Measured 2026-12-18 on the public RPC with USDT and CAKE watched: the watcher stayed 17 blocks behind the head (15 confirmations + one poll).
+
+## Telegram
+
+| Env | |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | from @BotFather. Never logged: every log line passes through `redact()` |
+| `TELEGRAM_CHAT_ID` | channel or group that receives alerts (the bot must be a member/admin) |
+| `TELEGRAM_ADMIN_IDS` | comma-separated Telegram **user** ids allowed to use `/watch`, `/unwatch`, `/list` |
+
+Messages use HTML mode. Every untrusted string (token name, symbol, label, decoded arguments) is cleaned: control and right-to-left override characters removed, `& < > "` escaped, length capped. The only links are explorer links built from validated addresses and transaction hashes. Link previews are off. Sends are spaced (≥1.1 s); a 429 waits `retry_after`; a failed alert is retried up to 5 times. The bot never asks for a wallet, key or signature.
+
+API: `GET /v1/alerts?chain=bsc&token=0x…&limit=50&before=<id>` and `GET /v1/watch?chain=bsc` (read-only; there is no write endpoint).

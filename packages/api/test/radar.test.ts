@@ -100,3 +100,44 @@ describe("/v1/radar", () => {
     expect((await off.request("/v1/radar")).status).toBe(404);
   });
 });
+
+describe("/v1/alerts and /v1/watch", () => {
+  const store = new RadarStore(":memory:");
+  const token = "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82";
+  store.addWatch(56, token, "CAKE", "test");
+  for (let i = 0; i < 3; i++)
+    store.insertAlert({
+      chainId: 56,
+      token,
+      kind: "owner_changed",
+      severity: "high",
+      title: `alert ${i}`,
+      detail: ["x"],
+      blockNumber: BigInt(i),
+      txHash: `0x${i.toString(16).padStart(64, "0")}`,
+      logIndex: 0,
+    });
+  const app = createApp({ clients: { bsc: fakeClient }, radar: store, rateLimitPerMinute: 1000 });
+
+  it("lists alerts newest first, by token, with paging", async () => {
+    const j = (await (
+      await app.request(`/v1/alerts?token=${token.toLowerCase()}&limit=2`)
+    ).json()) as {
+      alerts: { title: string; label: string }[];
+      nextBefore: number;
+    };
+    expect(j.alerts.map((a) => a.title)).toEqual(["alert 2", "alert 1"]);
+    expect(j.alerts[0]?.label).toBe("CAKE");
+    const p2 = (await (await app.request(`/v1/alerts?before=${j.nextBefore}`)).json()) as {
+      alerts: unknown[];
+    };
+    expect(p2.alerts).toHaveLength(1);
+    expect((await app.request("/v1/alerts?token=nope")).status).toBe(400);
+  });
+
+  it("lists the watchlist (read-only: there is no write endpoint)", async () => {
+    const j = (await (await app.request("/v1/watch")).json()) as { watched: { token: string }[] };
+    expect(j.watched.map((w) => w.token)).toEqual([token]);
+    expect((await app.request("/v1/watch", { method: "POST" })).status).toBe(404);
+  });
+});

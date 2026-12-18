@@ -45,6 +45,7 @@ async function freshIndexer(path: string, confirmations: number) {
     confirmations,
     startBlock: head + 1n,
     chunk: 50,
+    headMargin: 0,
   });
   return { store, idx };
 }
@@ -89,6 +90,7 @@ describe.skipIf(!ok)("Radar indexer on anvil", () => {
       sources: sources(),
       confirmations: 2,
       chunk: 50,
+      headMargin: 0,
     });
     const r = await idx.tick();
     expect(r.cursor).toBeGreaterThan(cursor1 ?? 0n);

@@ -30,6 +30,7 @@ export function summarize(r: AssetReport): ScanSummary {
     sellOk: t?.sell ? t.sell.ok : null,
     buyTaxPct: t?.statedTax?.buyPct ?? t?.buy?.taxPct ?? null,
     sellTaxPct: t?.statedTax?.sellPct ?? t?.sell?.taxPct ?? null,
+    owner: r.ownership.renounced ? null : r.ownership.owner,
     line: parts.join(" · "),
   };
 }

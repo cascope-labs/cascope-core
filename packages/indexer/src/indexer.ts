@@ -13,6 +13,8 @@ export interface IndexerOptions {
   /** Only confirmed launches are queued for scanning. */
   onConfirmed?: (tokens: string[]) => void;
   log?: (msg: string) => void;
+  /** Blocks to stay behind the reported head (default 2; tests use 0). */
+  headMargin?: number;
 }
 
 export interface TickResult {
@@ -86,7 +88,9 @@ export class Indexer {
 
   /** One poll: catch up in chunks, then rebuild the unconfirmed tail. */
   async tick(): Promise<TickResult> {
-    const head = await this.client.getBlockNumber();
+    // Load-balanced RPCs can answer from a backend a block or two behind the one that gave us
+    // the head; a range past its head is rejected. Stay 2 blocks back (re-read next poll anyway).
+    const head = (await this.client.getBlockNumber()) - BigInt(this.opts.headMargin ?? 2);
     const stored = this.store.getCursor(this.chainId);
     let cursor: bigint = stored ?? (this.opts.startBlock ?? head - this.conf) - 1n;
     if (stored === null) this.store.setCursor(this.chainId, cursor);
