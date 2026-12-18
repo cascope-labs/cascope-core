@@ -6,7 +6,8 @@
     "noEmit": true,
     "paths": {
       "@cascope/core": ["../core/src/index.ts"],
-      "@cascope/api": ["../api/src/index.ts"]
+      "@cascope/api": ["../api/src/index.ts"],
+      "@cascope/indexer": ["../indexer/src/index.ts"]
     }
   },
   "include": ["src", "test", "../core/test/anvil.setup.ts"]

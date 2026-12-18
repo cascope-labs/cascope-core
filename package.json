@@ -19,11 +19,12 @@
     "scan": "tsx packages/sdk/src/cli.ts scan",
     "schema": "tsx scripts/gen-schema.ts",
     "cascope": "tsx packages/sdk/src/cli.ts",
-    "api": "tsx packages/api/src/main.ts"
+    "api": "tsx packages/api/src/main.ts",
+    "indexer": "tsx packages/indexer/src/main.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
-    "@types/node": "^20.19.0",
+    "@types/node": "^22.19.0",
     "ajv": "^8.20.0",
     "ts-json-schema-generator": "^2.10.0",
     "tsx": "^4.19.0",

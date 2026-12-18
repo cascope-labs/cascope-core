@@ -4,7 +4,10 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     // Test against core's source, so no build step is needed first.
-    alias: { "@cascope/core": resolve(import.meta.dirname, "../core/src/index.ts") },
+    alias: {
+      "@cascope/core": resolve(import.meta.dirname, "../core/src/index.ts"),
+      "@cascope/indexer": resolve(import.meta.dirname, "../indexer/src/index.ts"),
+    },
   },
   test: {
     // Same local chain + fixtures as @cascope/core.

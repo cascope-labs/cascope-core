@@ -7,6 +7,7 @@ export default defineConfig({
     alias: {
       "@cascope/core": resolve(import.meta.dirname, "../core/src/index.ts"),
       "@cascope/api": resolve(import.meta.dirname, "../api/src/index.ts"),
+      "@cascope/indexer": resolve(import.meta.dirname, "../indexer/src/index.ts"),
     },
   },
   test: {

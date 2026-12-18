@@ -1,0 +1,25 @@
+{
+  "name": "@cascope/indexer",
+  "version": "0.0.1",
+  "private": true,
+  "description": "CAScope Radar indexer: new BSC tokens from Flap, four.meme, PancakeSwap and CAS20, auto-scanned",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node dist/main.js",
+    "dev": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@cascope/core": "workspace:*",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
+  }
+}

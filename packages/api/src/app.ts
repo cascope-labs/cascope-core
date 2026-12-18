@@ -1,11 +1,13 @@
 import {
   type AssetReport,
+  CHAINS,
   type ChainKey,
   ScanError,
   type ScanOptions,
   parseAddress,
   scan,
 } from "@cascope/core";
+import type { RadarStore } from "@cascope/indexer";
 import { Hono } from "hono";
 import type { PublicClient } from "viem";
 import { BusyError, RateLimiter, Semaphore, TtlCache } from "./limits.js";
@@ -23,6 +25,8 @@ export interface ApiConfig {
   corsOrigin?: string;
   /** Injectable for tests. */
   scanFn?: typeof scan;
+  /** Radar feed (read-only view of the indexer's database). Absent = /v1/radar returns 404. */
+  radar?: RadarStore;
 }
 
 type ErrorCode =
@@ -125,6 +129,51 @@ export function createApp(cfg: ApiConfig): Hono {
       console.error("[scan]", key, e instanceof Error ? e.message.slice(0, 300) : e);
       return c.json(body("rpc"), 502);
     }
+  });
+
+  const radarChain = (q: string | undefined) => {
+    const key = (q ?? "bsc") as ChainKey;
+    return key in CHAINS ? CHAINS[key].id : null;
+  };
+
+  app.get("/v1/radar", (c) => {
+    if (!cfg.radar)
+      return c.json(body("not_found", "The Radar is not enabled on this server."), 404);
+    const chainId = radarChain(c.req.query("chain"));
+    if (chainId === null) return c.json(body("unknown_chain", "Unknown chain."), 400);
+    const limit = Number(c.req.query("limit") ?? 50);
+    const before = Number(c.req.query("before") ?? 0);
+    const source = c.req.query("source");
+    if (
+      !Number.isInteger(limit) ||
+      !Number.isInteger(before) ||
+      (source && !/^[a-z0-9-]{1,20}$/.test(source))
+    )
+      return c.json(
+        body("invalid_address", "Bad query: limit/before must be integers, source a source id."),
+        400,
+      );
+    const items = cfg.radar.listItems(chainId, { limit, before: before || undefined, source });
+    return c.json({ items, nextBefore: items.length ? items[items.length - 1]?.id : null });
+  });
+
+  app.get("/v1/radar/status", async (c) => {
+    if (!cfg.radar)
+      return c.json(body("not_found", "The Radar is not enabled on this server."), 404);
+    const chainId = radarChain(c.req.query("chain"));
+    if (chainId === null) return c.json(body("unknown_chain", "Unknown chain."), 400);
+    const chainKey = (Object.keys(CHAINS) as ChainKey[]).find((k) => CHAINS[k].id === chainId);
+    const client = chainKey ? cfg.clients[chainKey] : undefined;
+    const cursor = cfg.radar.getCursor(chainId);
+    const head = client ? await client.getBlockNumber().catch(() => null) : null;
+    return c.json({
+      chainId,
+      cursor: cursor?.toString() ?? null,
+      lagBlocks: head !== null && cursor !== null ? Number(head - cursor) : null,
+      heartbeat: cfg.radar.getMeta(`heartbeat:${chainId}`),
+      items: cfg.radar.counts(chainId),
+      scans: cfg.radar.queueDepth(chainId),
+    });
   });
 
   app.notFound((c) => c.json(body("not_found", "No such endpoint."), 404));

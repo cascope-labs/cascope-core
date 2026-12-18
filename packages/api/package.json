@@ -18,7 +18,8 @@
     "@cascope/core": "workspace:*",
     "@hono/node-server": "^2.1.13",
     "hono": "^5.0.3",
-    "viem": "^2.58.13"
+    "viem": "^2.58.13",
+    "@cascope/indexer": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^2.1.9"

@@ -12,7 +12,7 @@
 | `@cascope/api` | REST API with cache, per-IP rate limit and a scan queue. See [docs/api.md](docs/api.md) |
 | `@cascope/sdk` | API client, report formatter and the `cascope` CLI |
 | `@cascope/cas20` | planned (research in [`cas20-research`](https://github.com/cascope-labs/cas20-research)) |
-| `@cascope/indexer` | planned |
+| `@cascope/indexer` | Radar: new tokens from Flap, four.meme, PancakeSwap V2/V3 and CAS20, reorg-safe, auto-scanned, served at `/v1/radar`. See [docs/radar.md](docs/radar.md) |
 | `fixtures/` | Foundry fixture tokens (8 bad + 3 clean) used to test the scanner. See [fixtures/README.md](fixtures/README.md) |
 
 Report format: [`schemas/asset-report.v1.json`](schemas/asset-report.v1.json).
@@ -26,6 +26,7 @@ pnpm lint        # biome
 pnpm probe       # probe your RPC (set BSC_RPC_URL) and local tools
 pnpm scan 0x…    # scan a token (add --json for the full report)
 pnpm api         # run the API on 127.0.0.1:8787
+pnpm indexer     # run the Radar indexer (writes data/radar.db)
 ```
 
 Requires Node 22, pnpm 12, and [Foundry](https://book.getfoundry.sh/) (`anvil`) for simulation.

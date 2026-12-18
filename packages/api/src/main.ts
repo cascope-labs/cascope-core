@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { type ChainKey, makeClient } from "@cascope/core";
+import { RadarStore } from "@cascope/indexer";
 import { serve } from "@hono/node-server";
 import type { PublicClient } from "viem";
 import { createApp } from "./app.js";
@@ -12,7 +14,13 @@ const clients: Partial<Record<ChainKey, PublicClient>> = {
 if (env.ENABLE_TESTNET === "1")
   clients["bsc-testnet"] = makeClient("bsc-testnet", env.BSC_TESTNET_RPC_URL);
 
+// The Radar database is written by the indexer process (pnpm indexer); the API only reads it.
+const radarDb = env.RADAR_DB ?? "data/radar.db";
+const radar = existsSync(radarDb) ? new RadarStore(radarDb, { readOnly: true }) : undefined;
+if (!radar) console.log(`radar: ${radarDb} not found, /v1/radar disabled`);
+
 const app = createApp({
+  radar,
   clients,
   scanOptions: () => ({ explorerApiKey: env.ETHERSCAN_API_KEY }),
   cacheTtlMs: num(env.CACHE_TTL_SECONDS, 60) * 1000,
