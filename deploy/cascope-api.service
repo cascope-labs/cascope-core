@@ -7,7 +7,7 @@ Wants=network-online.target
 User=cascope
 Group=cascope
 WorkingDirectory=/opt/cascope/core/packages/api
-Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8787 TRUST_PROXY=1 CORS_ORIGIN=* ENABLE_TESTNET=1 RADAR_DB=/var/lib/cascope/radar.db
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8787 RATE_LIMIT_PER_MINUTE=60 TRUST_PROXY=1 CORS_ORIGIN=* ENABLE_TESTNET=1 RADAR_DB=/var/lib/cascope/radar.db
 # Scans start on the fast BNB Chain nodes, the indexer on publicnode (it needs eth_getLogs), so
 # the two do not share one rate limit.
 Environment=BSC_RPC_URL=https://bsc-dataseed.bnbchain.org,https://bsc-dataseed1.defibit.io,https://bsc-rpc.publicnode.com,https://public-bsc.nownodes.io
