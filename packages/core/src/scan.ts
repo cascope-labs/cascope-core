@@ -355,6 +355,11 @@ function tradingFlags(t: TradingInfo | undefined): Flag[] {
       text: `Selling fails (possible honeypot): ${t.sell.directTransferRevert ?? t.sell.revert}.`,
       evidence: t.sell.revert,
     });
+  if (t.sellUntested)
+    f.push({
+      code: "sell_untested",
+      text: "The buy tax takes almost everything, so there was nothing left to test selling with.",
+    });
   if (t.transfer && !t.transfer.ok)
     f.push({
       code: "transfer_fails",

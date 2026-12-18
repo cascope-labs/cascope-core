@@ -57,7 +57,7 @@ export function formatReport(r: AssetReport): string {
     };
     if (t.buy)
       line(
-        `  ${step("buy", t.buy)}  |  ${step("transfer", t.transfer)}  |  ${step("sell", t.sell)}`,
+        `  ${step("buy", t.buy)}  |  ${step("transfer", t.transfer)}  |  ${t.sellUntested ? "sell NOT TESTED" : step("sell", t.sell)}`,
       );
     if (t.sell?.directTransferRevert) line(`  token's own reason: ${t.sell.directTransferRevert}`);
     if (t.statedTax)

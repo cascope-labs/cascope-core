@@ -491,6 +491,10 @@
         "transfer": {
           "$ref": "#/definitions/SimStep"
         },
+        "sellUntested": {
+          "type": "boolean",
+          "description": "The buy tax left only dust, so a sell could not be tested. `sell` is absent."
+        },
         "roundTrip": {
           "type": "object",
           "properties": {
@@ -509,8 +513,7 @@
             "outWei",
             "lossPct"
           ],
-          "additionalProperties": false,
-          "description": "Buy, then immediately sell 90% of the tokens (10% went to the transfer test). lossPct = share of the BNB value that did not come back: DEX/curve fees + taxes + price impact."
+          "additionalProperties": false
         },
         "statedTax": {
           "type": "object",

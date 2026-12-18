@@ -80,6 +80,8 @@ export interface TradingInfo {
    * Buy, then immediately sell 90% of the tokens (10% went to the transfer test).
    * lossPct = share of the BNB value that did not come back: DEX/curve fees + taxes + price impact.
    */
+  /** The buy tax left only dust, so a sell could not be tested. `sell` is absent. */
+  sellUntested?: boolean;
   roundTrip?: { inWei: string; outWei: string; lossPct: number };
   /** Flap curve tokens declare their tax on the Portal (percent). */
   statedTax?: { buyPct: number; sellPct: number };
@@ -308,6 +310,18 @@ async function simulatePancake(
   };
   const expectedSell = lastOut(b[4]);
   const out = u256(b[6]);
+  // The router hides the token's own reason. Ask the token directly: transfer into the pair.
+  const direct = ok(b[5])
+    ? undefined
+    : (await simulate(client, [buy, xfer(token, route.pair, sellAmt)], blockNumber))[1];
+  // The buy tax took (nearly) everything. The pool refuses to swap dust of any token, which proves
+  // nothing; only the token itself refusing the transfer still counts as a failed sell.
+  if (!ok(b[5]) && expectedSell === 0n && (info.buy.taxPct ?? 0) >= 99 && ok(direct)) {
+    if (sendAmt === 0n) info.transfer = undefined;
+    info.sellUntested = true;
+    info.note = "The buy tax left too little to test selling.";
+    return info;
+  }
   info.sell = {
     ok: ok(b[5]),
     taxPct: ok(b[5]) ? pct(out, expectedSell) : null,
@@ -317,9 +331,7 @@ async function simulatePancake(
   if (ok(b[5])) info.roundTrip = roundTrip(amountIn, out);
   if (!ok(b[5])) {
     info.sell.revert = revertReason(b[5]);
-    // The router hides the token's own reason. Ask the token directly: transfer into the pair.
-    const c = await simulate(client, [buy, xfer(token, route.pair, sellAmt)], blockNumber);
-    if (!ok(c[1])) info.sell.directTransferRevert = revertReason(c[1]);
+    if (!ok(direct)) info.sell.directTransferRevert = revertReason(direct);
   }
   return info;
 }

@@ -18,6 +18,19 @@ contract Honeypot is FixtureERC20, FixturePairs {
     }
 }
 
+/// DUSTTRAP: the buy tax leaves 1000 wei, so a failed sell alone proves nothing, and selling is blocked too.
+/// Same storage layout as Honeypot: tests swap this code in at the Honeypot address.
+contract DustTrap is FixtureERC20, FixturePairs {
+    function _transfer(address from, address to, uint256 amount) internal override {
+        if (isPair[to] && from != owner) revert("TRANSFER_FAILED");
+        if (isPair[from] && amount > 1000) {
+            _move(from, owner, amount - 1000);
+            amount = 1000;
+        }
+        super._transfer(from, to, amount);
+    }
+}
+
 /// TAX99: 5% buy tax, 99% sell tax, both changeable by the owner (set_fee).
 contract Tax99 is FixtureERC20, FixturePairs {
     uint256 public buyFeeBps = 500;

@@ -193,7 +193,11 @@ export function diffSummaries(before: ScanSummary, after: ScanSummary): Interp[]
       kind: "diff_sell_fails",
       severity: "high",
       title: "Selling now fails",
-      detail: ["the sell simulation succeeded before and fails now"],
+      detail: [
+        before.sellOk
+          ? "the sell simulation succeeded before and fails now"
+          : "the sell simulation fails now; it could not be tested before",
+      ],
     });
   if (before.sellOk === false && after.sellOk === true)
     out.push({ kind: "diff_sell_ok", severity: "info", title: "Selling works again", detail: [] });

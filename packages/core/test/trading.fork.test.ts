@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   http,
   type Address,
@@ -132,6 +133,45 @@ describe.skipIf(!fx)("trading simulation on a BSC mainnet fork", () => {
     expect(methods).toContain("eth_simulateV1");
     expect(await client?.getTransactionCount({ address: SIM_TRADER })).toBe(before);
     expect(await client?.getBalance({ address: SIM_TRADER })).toBe(0n);
+  });
+
+  it("100% buy tax (old SafeMoon): the tax is flagged, selling dust is not called a honeypot", async () => {
+    const r = expectValidReport(
+      await scan(client as PublicClient, "0x8076C74C5e3F5852037F31Ff0093Eeb8c8ADd8D3", {
+        explorerApiKey: "",
+      }),
+    );
+    expect(r.trading?.sellUntested).toBe(true);
+    expect(r.trading?.sell).toBeUndefined();
+    expect(r.trading?.buy?.taxPct).toBeGreaterThan(99);
+    const codes = r.flags.map((f) => f.code);
+    expect(codes).toContain("buy_tax");
+    expect(codes).toContain("sell_untested");
+    expect(codes).not.toContain("sell_fails");
+  });
+
+  it("100% buy tax on a token that also blocks selling: still reported as a failed sell", async () => {
+    const { deployedBytecode } = JSON.parse(
+      readFileSync(new URL("../../../fixtures/out/Bad.sol/DustTrap.json", import.meta.url), "utf8"),
+    ) as { deployedBytecode: { object: string } };
+    const rpc = client as unknown as {
+      request(a: { method: string; params: unknown[] }): Promise<string>;
+    };
+    const snapshot = await rpc.request({ method: "evm_snapshot", params: [] });
+    await rpc.request({
+      method: "anvil_setCode",
+      params: [A("HONEYPOT"), deployedBytecode.object],
+    });
+    try {
+      const r = await run("HONEYPOT");
+      expect(r.trading?.buy?.taxPct).toBeGreaterThan(99);
+      expect(r.trading?.sell).toMatchObject({ ok: false, directTransferRevert: "TRANSFER_FAILED" });
+      const codes = r.flags.map((f) => f.code);
+      expect(codes).toContain("sell_fails");
+      expect(codes).not.toContain("sell_untested");
+    } finally {
+      await rpc.request({ method: "evm_revert", params: [snapshot] });
+    }
   });
 
   it("WBNB itself: trading is skipped with a reason, not flagged as failing", async () => {
