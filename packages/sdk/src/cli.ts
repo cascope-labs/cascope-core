@@ -7,6 +7,7 @@ import {
   cas20Activation,
   makeClient,
   probeRpc,
+  rpcUrls,
   scan,
 } from "@cascope/core";
 import { CascopeApiError, CascopeClient } from "./client.js";
@@ -67,11 +68,17 @@ export async function main(
   }
   if (cmd === "doctor") {
     let failed = false;
-    for (const r of await probeRpc(chain, rpc)) {
-      if (r.required && r.status !== "ok") failed = true;
-      const mark = r.status === "ok" ? "✓" : r.required ? "✗" : "–";
-      log(`${mark} ${r.check.padEnd(40)} ${r.detail}`);
+    // Each check has to work on at least one of the endpoints, since calls fall back between them.
+    const met = new Map<string, boolean>();
+    for (const url of rpcUrls(chain, rpc)) {
+      log(URL.canParse(url) ? new URL(url).host : "(not a valid URL)");
+      for (const r of await probeRpc(chain, url)) {
+        if (r.required) met.set(r.check, met.get(r.check) || r.status === "ok");
+        const mark = r.status === "ok" ? "✓" : r.required ? "✗" : "–";
+        log(`  ${mark} ${r.check.padEnd(40)} ${r.detail}`);
+      }
     }
+    if ([...met.values()].includes(false)) failed = true;
     const act = await cas20Activation(makeClient(chain, rpc)).catch(() => null);
     if (act)
       log(

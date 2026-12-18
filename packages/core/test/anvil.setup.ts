@@ -68,6 +68,7 @@ async function startChain(extra: string[], procs: ChildProcess[]): Promise<Anvil
     } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
+  const file = `out/addresses.${port}.json`;
   const fork = extra.includes("--fork-url");
   execFileSync(
     "forge",
@@ -83,12 +84,13 @@ async function startChain(extra: string[], procs: ChildProcess[]): Promise<Anvil
     ],
     {
       cwd: FIXTURES,
-      env: { ...process.env, ...(fork ? {} : { NO_DEX: "true" }) },
+      env: { ...process.env, ADDRESSES_FILE: `./${file}`, ...(fork ? {} : { NO_DEX: "true" }) },
       stdio: "ignore",
     },
   );
-  const addresses = JSON.parse(
-    readFileSync(resolve(FIXTURES, "addresses.anvil.json"), "utf8"),
-  ) as Record<string, string>;
+  const addresses = JSON.parse(readFileSync(resolve(FIXTURES, file), "utf8")) as Record<
+    string,
+    string
+  >;
   return { rpcUrl, addresses };
 }

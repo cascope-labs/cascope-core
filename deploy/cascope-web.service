@@ -1,0 +1,38 @@
+[Unit]
+Description=CAScope website (localhost only)
+After=network-online.target cascope-api.service
+Wants=network-online.target
+
+[Service]
+User=cascope
+Group=cascope
+WorkingDirectory=/opt/cascope/web
+Environment=NODE_ENV=production CASCOPE_API_URL=http://127.0.0.1:8787 CASCOPE_PUBLIC_API_URL=https://cascope.xyz
+# Later files win: keys.env (a link to the operator's file) can override anything above.
+EnvironmentFile=/etc/cascope/internal.env
+EnvironmentFile=/etc/cascope/keys.env
+ExecStart=/opt/cascope/node/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3002
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+StateDirectory=cascope
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+LockPersonality=true
+# This server runs other projects: stay small and let them go first.
+MemoryMax=700M
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target

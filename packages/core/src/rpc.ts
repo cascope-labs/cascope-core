@@ -1,14 +1,104 @@
-import { http, type Address, type PublicClient, createPublicClient, numberToHex } from "viem";
+import {
+  http,
+  type Address,
+  type PublicClient,
+  createPublicClient,
+  custom,
+  fallback,
+  numberToHex,
+} from "viem";
 import { CHAINS, type ChainKey } from "./chains.js";
 import { BSC } from "./sources.js";
 
+/** The chain ran the call and refused it: a real answer, the same on every node. */
+const REFUSED =
+  /revert|invalid opcode|invalid jump|out of gas|gas required exceeds|stack (under|over)flow|insufficient (funds|balance)/i;
+/** The node could not answer: says nothing about the token. */
+const NODE_FAILED =
+  /header not found|unknown block|block not found|missing trie node|state .*not available|limit exceeded|rate.?limit|too many requests/i;
+
+function causes(e: unknown): Error[] {
+  const out: Error[] = [];
+  for (let x = e; x instanceof Error && out.length < 8; x = x.cause) out.push(x);
+  return out;
+}
+
+/** True when an error means "the RPC failed", not "the contract refused the call". */
+export function isRpcFailure(e: unknown): boolean {
+  const all = causes(e);
+  const text = all
+    .map((x) => `${x.message} ${(x as { details?: string }).details ?? ""}`)
+    .join("\n");
+  if (all.some((x) => x.name === "HttpRequestError" || x.name === "TimeoutError")) return true;
+  return !REFUSED.test(text) && NODE_FAILED.test(text);
+}
+
+/**
+ * A view of `client` that remembers whether any request failed for infrastructure reasons.
+ * Many checks read "the call failed" as "the contract refused it"; a scan uses this to throw
+ * instead of reporting a node outage as a finding. eth_getLogs is left out: nodes limit its
+ * range, and callers handle that.
+ */
+export function watchFailures(client: PublicClient): {
+  client: PublicClient;
+  failed: () => boolean;
+} {
+  let failed = false;
+  const request = async (args: { method: string; params?: unknown }) => {
+    try {
+      return await client.request(args as never);
+    } catch (e) {
+      if (args.method !== "eth_getLogs" && isRpcFailure(e)) failed = true;
+      throw e;
+    }
+  };
+  return {
+    client: createPublicClient({
+      chain: client.chain,
+      cacheTime: 0,
+      transport: custom({ request }, { retryCount: 0 }),
+    }) as PublicClient,
+    failed: () => failed,
+  };
+}
+
+/** Split a comma-separated RPC setting; empty = the free defaults for this chain. */
+export function rpcUrls(chain: ChainKey, setting?: string): string[] {
+  const urls = (setting ?? "")
+    .split(",")
+    .map((u) => u.trim())
+    .filter(Boolean);
+  return urls.length ? urls : CHAINS[chain].freeRpcs;
+}
+
+/**
+ * Read-only client. `rpcUrl` may list several URLs, comma-separated: each request goes to the
+ * first, and to the next only when a node fails or does not support it. A contract revert is
+ * an answer and is never retried elsewhere.
+ */
 export function makeClient(chain: ChainKey, rpcUrl?: string): PublicClient {
   const cfg = CHAINS[chain];
+  const urls = rpcUrls(chain, rpcUrl);
+  const [only] = urls;
   return createPublicClient({
     chain: cfg.viemChain,
     // Never reuse a cached block number: a scan must reflect the latest state.
     cacheTime: 0,
-    transport: http(rpcUrl ?? cfg.defaultRpc, { timeout: 20_000, retryCount: 1 }),
+    transport:
+      urls.length === 1
+        ? http(only, { timeout: 20_000, retryCount: 1 })
+        : fallback(
+            urls.map((u) => http(u, { timeout: 8_000, retryCount: 0 })),
+            {
+              retryCount: 1,
+              shouldThrow: (e) =>
+                REFUSED.test(
+                  causes(e)
+                    .map((x) => x.message)
+                    .join("\n"),
+                ),
+            },
+          ),
   }) as PublicClient;
 }
 

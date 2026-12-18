@@ -1,0 +1,42 @@
+[Unit]
+Description=CAScope API (localhost only)
+After=network-online.target cascope-indexer.service
+Wants=network-online.target
+
+[Service]
+User=cascope
+Group=cascope
+WorkingDirectory=/opt/cascope/core/packages/api
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8787 TRUST_PROXY=1 CORS_ORIGIN=* ENABLE_TESTNET=1 RADAR_DB=/var/lib/cascope/radar.db
+# Scans start on the fast BNB Chain nodes, the indexer on publicnode (it needs eth_getLogs), so
+# the two do not share one rate limit.
+Environment=BSC_RPC_URL=https://bsc-dataseed.bnbchain.org,https://bsc-dataseed1.defibit.io,https://bsc-rpc.publicnode.com,https://public-bsc.nownodes.io
+# Later files win: keys.env (a link to the operator's file) can override anything above.
+EnvironmentFile=/etc/cascope/internal.env
+EnvironmentFile=/etc/cascope/keys.env
+ExecStartPre=/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10; do [ -s /var/lib/cascope/radar.db ] && exit 0; sleep 1; done"
+ExecStart=/opt/cascope/node/bin/node dist/main.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+StateDirectory=cascope
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+LockPersonality=true
+# This server runs other projects: stay small and let them go first.
+MemoryMax=700M
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target

@@ -10,6 +10,7 @@ import { findOwnerRestore, probeAccess } from "./probes.js";
 import { detectProxy } from "./proxy.js";
 import type { AssetReport, CallableBy, Flag, Permission, ProxyInfo } from "./report.js";
 import { ScanError } from "./report.js";
+import { watchFailures } from "./rpc.js";
 import { PERMISSIONS, PERMISSION_SELECTORS, STANDARD_SELECTORS } from "./signatures.js";
 import type { TradingInfo } from "./trading.js";
 import { DEX, simulateTrading } from "./trading.js";
@@ -52,6 +53,28 @@ export async function scan(
   client: PublicClient,
   input: string,
   opts: ScanOptions = {},
+): Promise<AssetReport> {
+  const watched = watchFailures(client);
+  const incomplete = () =>
+    new ScanError(
+      "rpc",
+      "The chain RPC failed during the scan, so the result would be incomplete.",
+    );
+  try {
+    const report = await scanWith(watched.client, input, opts);
+    if (watched.failed()) throw incomplete();
+    return report;
+  } catch (e) {
+    // "Not a token" from a node that was down is an outage, not a finding.
+    if (watched.failed()) throw incomplete();
+    throw e;
+  }
+}
+
+async function scanWith(
+  client: PublicClient,
+  input: string,
+  opts: ScanOptions,
 ): Promise<AssetReport> {
   const parsed = parseAddress(input);
   if (!parsed.ok) throw new ScanError("invalid_address", `Not a valid address (${parsed.reason}).`);

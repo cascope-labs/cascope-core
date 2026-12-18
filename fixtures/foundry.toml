@@ -9,7 +9,7 @@ solc_version = "0.8.28"
 evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
-fs_permissions = [{ access = "read-write", path = "./addresses.testnet.json" }, { access = "read-write", path = "./addresses.anvil.json" }]
+fs_permissions = [{ access = "read-write", path = "./addresses.testnet.json" }, { access = "read-write", path = "./addresses.anvil.json" }, { access = "read-write", path = "./out" }]
 
 [rpc_endpoints]
 bsc = "${BSC_RPC_URL}"
