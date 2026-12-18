@@ -68,3 +68,20 @@ cascope doctor                         # check your RPC
 Exit codes: `0` ok, `2` scan error (bad address, not a token, RPC), `1` usage or other error. Inside this repo: `pnpm scan <address>`.
 
 Timing on the public RPC (2026-12-17, full scan with simulation, including CLI start-up): 1.2–2.2 s for CAKE, USDT, BUSD and two Flap tokens.
+
+## Radar, grouped by token
+
+`GET /v1/radar/tokens?chain=bsc&limit=50&before=<firstId>` returns one row per token, newest first. A launch and its
+PancakeSwap pool are `sightings` of the same token. `cursor` continues the list live through the stream.
+
+`GET /v1/radar/stream?chain=bsc&after=<cursor>` is a server-sent event stream. A `token` event carries the whole row
+whenever a token is first seen, gets a pool, or finishes its scan. Reconnects resume from `Last-Event-ID`.
+At most 200 streams are open at once; more get 503.
+
+`WEB_PROXY_SECRET` (16+ characters): requests carrying it in `x-cascope-proxy` are rate-limited by their
+`X-Forwarded-For` client IP. Set the same value on the website's server only.
+
+## Name flags
+
+`impersonation`: the name or symbol matches a well-known BNB Chain token (look-alike letters included) at another address.
+`hidden_chars`: the name or symbol contains invisible or text-direction characters.

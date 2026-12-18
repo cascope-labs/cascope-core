@@ -27,6 +27,8 @@ const app = createApp({
   rateLimitPerMinute: num(env.RATE_LIMIT_PER_MINUTE, 30),
   maxConcurrentScans: num(env.MAX_CONCURRENT_SCANS, 4),
   trustProxy: env.TRUST_PROXY === "1",
+  proxySecret:
+    env.WEB_PROXY_SECRET && env.WEB_PROXY_SECRET.length >= 16 ? env.WEB_PROXY_SECRET : undefined,
   corsOrigin: env.CORS_ORIGIN,
 });
 

@@ -4,6 +4,7 @@ import { extractSelectors, hasCas20Prefix } from "./bytecode.js";
 import { cas20Flags, cas20Limits, cas20Permissions } from "./cas20-report.js";
 import { type Cas20Info, cas20Activation, readCas20 } from "./cas20.js";
 import { knownHolderShares } from "./holders.js";
+import { identityFlags } from "./impersonation.js";
 import { readOwnership } from "./ownership.js";
 import { findOwnerRestore, probeAccess } from "./probes.js";
 import { detectProxy } from "./proxy.js";
@@ -261,6 +262,7 @@ export async function scan(
     proxy,
     permissions,
     flags: [
+      ...identityFlags(address, chainId, name, symbol),
       ...(cas20Info ? cas20Flags(cas20Info) : []),
       ...buildFlags(permissions, ownership, proxy),
       ...tradingFlags(sim?.trading),

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import {
   type AssetReport,
   CHAINS,
@@ -9,6 +10,7 @@ import {
 } from "@cascope/core";
 import type { RadarStore } from "@cascope/indexer";
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import type { PublicClient } from "viem";
 import { BusyError, RateLimiter, Semaphore, TtlCache } from "./limits.js";
 
@@ -22,6 +24,15 @@ export interface ApiConfig {
   maxQueuedScans?: number;
   /** Use the first X-Forwarded-For hop as the client IP (only behind your own reverse proxy). */
   trustProxy?: boolean;
+  /**
+   * Shared secret of our own website server. A request carrying it in `x-cascope-proxy` is
+   * rate-limited by its X-Forwarded-For client IP instead of the web server's IP.
+   */
+  proxySecret?: string;
+  /** Open /v1/radar/stream connections allowed at once (default 200). */
+  maxStreams?: number;
+  /** How often a stream checks the database for new tokens (default 1500 ms). */
+  streamPollMs?: number;
   corsOrigin?: string;
   /** Injectable for tests. */
   scanFn?: typeof scan;
@@ -68,6 +79,13 @@ export function createApp(cfg: ApiConfig): Hono {
   const inflight = new Map<string, Promise<AssetReport>>();
   const scanFn = cfg.scanFn ?? scan;
   const chains = Object.keys(cfg.clients) as ChainKey[];
+  const secret = cfg.proxySecret ? Buffer.from(cfg.proxySecret) : null;
+  const fromOurProxy = (h: string | undefined) => {
+    if (!secret || !h) return false;
+    const b = Buffer.from(h);
+    return b.length === secret.length && timingSafeEqual(b, secret);
+  };
+  let streams = 0;
 
   app.use("*", async (c, next) => {
     await next();
@@ -77,7 +95,8 @@ export function createApp(cfg: ApiConfig): Hono {
   });
 
   app.use("/v1/*", async (c, next) => {
-    const fwd = cfg.trustProxy ? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
+    const trusted = cfg.trustProxy || fromOurProxy(c.req.header("x-cascope-proxy"));
+    const fwd = trusted ? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
     const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
     const ip = fwd || env?.incoming?.socket?.remoteAddress || "unknown";
     const wait = limiter.take(ip);
@@ -155,6 +174,82 @@ export function createApp(cfg: ApiConfig): Hono {
       );
     const items = cfg.radar.listItems(chainId, { limit, before: before || undefined, source });
     return c.json({ items, nextBefore: items.length ? items[items.length - 1]?.id : null });
+  });
+
+  app.get("/v1/radar/tokens", (c) => {
+    if (!cfg.radar)
+      return c.json(body("not_found", "The Radar is not enabled on this server."), 404);
+    const chainId = radarChain(c.req.query("chain"));
+    if (chainId === null) return c.json(body("unknown_chain", "Unknown chain."), 400);
+    const limit = Number(c.req.query("limit") ?? 50);
+    const before = Number(c.req.query("before") ?? 0);
+    if (!Number.isInteger(limit) || !Number.isInteger(before))
+      return c.json(body("invalid_address", "Bad query: limit/before must be integers."), 400);
+    const tokens = cfg.radar.listTokens(chainId, { limit, before: before || undefined });
+    return c.json({
+      tokens,
+      nextBefore: tokens.length ? tokens[tokens.length - 1]?.firstId : null,
+      // Pass to /v1/radar/stream?after= to continue live from this page without gaps.
+      cursor: cfg.radar.maxConfirmedId(chainId),
+    });
+  });
+
+  /**
+   * Server-sent events: `token` events carry a full RadarToken whenever a token is first seen,
+   * gets another pool, or finishes its scan. Event ids are cursors, so a reconnecting browser
+   * (Last-Event-ID) misses nothing. Comments every 15 s keep proxies from closing idle streams.
+   */
+  app.get("/v1/radar/stream", (c) => {
+    const radar = cfg.radar;
+    if (!radar) return c.json(body("not_found", "The Radar is not enabled on this server."), 404);
+    const chainId = radarChain(c.req.query("chain"));
+    if (chainId === null) return c.json(body("unknown_chain", "Unknown chain."), 400);
+    if (streams >= (cfg.maxStreams ?? 200)) return c.json(body("busy"), 503);
+
+    // Cursor "<item id>.<scan finish ms>", from Last-Event-ID or ?after= (an item id).
+    const raw = c.req.header("last-event-id") ?? c.req.query("after") ?? "";
+    const m = /^(\d{1,15})(?:\.(\d{1,15}))?$/.exec(raw);
+    const newest = radar.maxConfirmedId(chainId);
+    let after = m ? Math.min(Number(m[1]), newest) : newest;
+    // Scan results from a long disconnect are not replayed (their tokens reload with the page).
+    const floor = Date.now() - 10 * 60_000;
+    let scansSince = new Date(Math.max(m?.[2] ? Number(m[2]) : Date.now(), floor)).toISOString();
+    const pollMs = cfg.streamPollMs ?? 1500;
+
+    c.header("x-accel-buffering", "no");
+    return streamSSE(c, async (stream) => {
+      streams++;
+      let open = true;
+      stream.onAbort(() => {
+        open = false;
+      });
+      try {
+        await stream.writeSSE({ event: "ready", data: JSON.stringify({ after }), retry: 3000 });
+        let quietSince = Date.now();
+        while (open) {
+          const changed = new Map<string, unknown>();
+          const done = radar.scansFinishedSince(chainId, scansSince);
+          for (const t of done.tokens) changed.set(t.token, t);
+          scansSince = done.until;
+          for (const t of radar.tokensAfter(chainId, after)) {
+            after = Math.max(after, t.lastId);
+            changed.set(t.token, t);
+          }
+          const id = `${after}.${Date.parse(scansSince)}`;
+          for (const t of changed.values()) {
+            await stream.writeSSE({ event: "token", id, data: JSON.stringify(t) });
+          }
+          if (changed.size) quietSince = Date.now();
+          else if (Date.now() - quietSince > 15_000) {
+            await stream.write(": keepalive\n\n");
+            quietSince = Date.now();
+          }
+          await stream.sleep(pollMs);
+        }
+      } finally {
+        streams--;
+      }
+    });
   });
 
   app.get("/v1/radar/status", async (c) => {

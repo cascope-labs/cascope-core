@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {Honeypot, Tax99, HiddenMint, Blacklist, Pausable, FakeRenounce, MaxTx} from "../src/Bad.sol";
+import {Honeypot, Tax99, HiddenMint, Blacklist, Pausable, FakeRenounce, MaxTx, Impostor} from "../src/Bad.sol";
 import {FixtureProxy, ProxyTokenV1, ProxyTokenV2Trap} from "../src/Proxy.sol";
 import {Clean1, Clean2, Clean3} from "../src/Clean.sol";
 
@@ -47,6 +47,7 @@ abstract contract FixtureSetup {
         address clean1;
         address clean2;
         address clean3;
+        address impostor;
     }
 
     function _router(uint256 chainId) internal pure returns (address) {
@@ -72,10 +73,11 @@ abstract contract FixtureSetup {
         d.clean1 = address(new Clean1());
         d.clean2 = address(new Clean2());
         d.clean3 = address(new Clean3());
+        d.impostor = address(new Impostor());
 
         address[13] memory all = [
             d.honeypot, d.tax99, d.hiddenMint, d.blacklist, d.pausable, d.fakeRenounce, d.maxTx,
-            d.proxy, d.clean1, d.clean2, d.clean3, address(0), address(0)
+            d.proxy, d.clean1, d.clean2, d.clean3, d.impostor, address(0)
         ];
         if (address(router) != address(0)) _addLiquidity(d, all, router, liqWei, lp);
         // Renounce: FakeRenounce looks renounced (but can be restored), Clean2 really is.

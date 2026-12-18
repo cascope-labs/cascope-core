@@ -104,6 +104,33 @@ export interface RadarItem {
   scan: { status: ScanStatus; summary: ScanSummary | null; error: string | null } | null;
 }
 
+/** Where a token showed up: its launch (Flap, four.meme, CAS20 factory) or a DEX pool. */
+export interface RadarSighting {
+  id: number;
+  source: string;
+  pool: string | null;
+  paired: string | null;
+  creator: string | null;
+  blockNumber: string;
+  txHash: string;
+  seenAt: string;
+}
+
+/** One row per token: a Flap launch and its Pancake pair in the same block are one token. */
+export interface RadarToken {
+  chainId: number;
+  token: string;
+  name: string | null;
+  symbol: string | null;
+  /** Id of the token's first confirmed item (feed order and paging key). */
+  firstId: number;
+  /** Id of its newest item (stream cursor). */
+  lastId: number;
+  /** Oldest first. */
+  sightings: RadarSighting[];
+  scan: RadarItem["scan"];
+}
+
 const SCHEMA = `
 create table if not exists meta (key text primary key, value text not null);
 create table if not exists items (
@@ -122,6 +149,7 @@ create table if not exists items (
 );
 create index if not exists items_chain_id on items (chain_id, id desc);
 create index if not exists items_block on items (chain_id, block_number);
+create index if not exists items_token on items (chain_id, token);
 create table if not exists scans (
   chain_id integer not null,
   token text not null,
@@ -355,6 +383,106 @@ export class RadarStore {
       )
       .all(...args) as Record<string, unknown>[];
     return rows.map(toItem);
+  }
+
+  /** Confirmed tokens, newest first launch first. `before` = a token's firstId, for paging. */
+  listTokens(chainId: number, opts: { limit?: number; before?: number } = {}): RadarToken[] {
+    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    const rows = this.db
+      .prepare(
+        `select token, min(id) first_id from items where chain_id = ? and status = 'confirmed'
+         group by token ${opts.before ? "having min(id) < ?" : ""}
+         order by first_id desc limit ${limit}`,
+      )
+      .all(...(opts.before ? [chainId, opts.before] : [chainId])) as { token: string }[];
+    return this.tokensByName(
+      chainId,
+      rows.map((r) => r.token),
+    );
+  }
+
+  /** Tokens with a confirmed item newer than `afterId` (oldest change first), for live feeds. */
+  tokensAfter(chainId: number, afterId: number, limit = 100): RadarToken[] {
+    const rows = this.q(
+      `select token, max(id) m from items where chain_id = ? and status = 'confirmed' and id > ?
+       group by token order by m limit ?`,
+    ).all(chainId, afterId, limit) as { token: string }[];
+    return this.tokensByName(
+      chainId,
+      rows.map((r) => r.token),
+    ).reverse();
+  }
+
+  /** Tokens whose scan finished after `sinceIso` (ISO timestamp), with the newest finish time. */
+  scansFinishedSince(chainId: number, sinceIso: string): { tokens: RadarToken[]; until: string } {
+    const rows = this.q(
+      `select token, finished_at from scans where chain_id = ? and finished_at > ?
+       and status in ('done','error') order by finished_at limit 200`,
+    ).all(chainId, sinceIso) as { token: string; finished_at: string }[];
+    const until = rows.length ? String(rows[rows.length - 1]?.finished_at) : sinceIso;
+    const tokens = this.tokensByName(
+      chainId,
+      rows.map((r) => r.token),
+    );
+    return { tokens, until };
+  }
+
+  /** Newest confirmed item id (0 when empty). */
+  maxConfirmedId(chainId: number): number {
+    const r = this.q("select max(id) m from items where chain_id = ? and status = 'confirmed'").get(
+      chainId,
+    ) as { m: number | null };
+    return Number(r.m ?? 0);
+  }
+
+  /** Grouped rows for these tokens, newest firstId first. Tokens without confirmed items are skipped. */
+  private tokensByName(chainId: number, tokens: string[]): RadarToken[] {
+    if (!tokens.length) return [];
+    const marks = tokens.map(() => "?").join(",");
+    const rows = this.db
+      .prepare(
+        `select i.*, s.status as scan_status, s.summary as scan_summary, s.error as scan_error
+         from items i left join scans s on s.chain_id = i.chain_id and s.token = i.token
+         where i.chain_id = ? and i.status = 'confirmed' and i.token in (${marks}) order by i.id`,
+      )
+      .all(chainId, ...tokens) as Record<string, unknown>[];
+    const out = new Map<string, RadarToken>();
+    for (const it of rows.map(toItem)) {
+      let t = out.get(it.token);
+      if (!t) {
+        t = {
+          chainId,
+          token: it.token,
+          name: null,
+          symbol: null,
+          firstId: it.id,
+          lastId: it.id,
+          sightings: [],
+          scan: it.scan,
+        };
+        out.set(it.token, t);
+      }
+      // Launch events carry name/symbol; pool events don't. The scan's reading wins when present.
+      t.name ??= it.name;
+      t.symbol ??= it.symbol;
+      t.lastId = it.id;
+      t.sightings.push({
+        id: it.id,
+        source: it.source,
+        pool: it.pool,
+        paired: it.paired,
+        creator: it.creator,
+        blockNumber: it.blockNumber,
+        txHash: it.txHash,
+        seenAt: it.seenAt,
+      });
+    }
+    for (const t of out.values()) {
+      const s = t.scan?.summary;
+      if (s?.name) t.name = s.name;
+      if (s?.symbol) t.symbol = s.symbol;
+    }
+    return [...out.values()].sort((a, b) => b.firstId - a.firstId);
   }
 
   itemsForToken(chainId: number, token: string): RadarItem[] {

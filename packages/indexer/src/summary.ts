@@ -10,6 +10,9 @@ export function summarize(r: AssetReport): ScanSummary {
     .map((p) => p.id);
   const t = r.trading;
   const parts: string[] = [];
+  const fake = r.flags.find((f) => f.code === "impersonation");
+  if (fake) parts.push(`IMPERSONATES ${/of (\S+)/.exec(fake.text)?.[1] ?? "a known token"}`);
+  if (r.flags.some((f) => f.code === "hidden_chars")) parts.push("hidden characters in name");
   if (t?.sell && !t.sell.ok) parts.push("SELL FAILS");
   else if (t?.buy && !t.buy.ok) parts.push("buy fails");
   if (t?.statedTax) parts.push(`tax ${t.statedTax.buyPct}/${t.statedTax.sellPct}%`);

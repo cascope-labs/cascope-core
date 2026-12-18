@@ -110,6 +110,16 @@ describe.skipIf(!fx)("scan on anvil fixtures", () => {
     },
   );
 
+  it("H8 IMPOSTOR: look-alike USDT symbol and hidden characters are flagged, raw text kept", async () => {
+    const r = await run("IMPOSTOR");
+    expect(r.basics.symbol).toBe("U\u0405DT");
+    expect(r.basics.name).toContain("<script>");
+    const codes = r.flags.map((f) => f.code);
+    expect(codes.slice(0, 2)).toEqual(["impersonation", "hidden_chars"]);
+    expect(r.flags[0]?.text).toContain("0x55d398326f99059fF775485246999027B3197955");
+    expect(live(r)).toEqual(["mint"]);
+  });
+
   it("F6 no BEP-20 fixture is ever reported as CAS20", async () => {
     const keys = Object.keys(fx?.addresses ?? {}).filter(
       (k) => k !== "deployer" && !k.includes("_IMPL"),

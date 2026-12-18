@@ -35,7 +35,8 @@ contract DeployFixtures is Script, FixtureSetup {
         vm.serializeAddress(k, "PROXY_IMPL_V2_TRAP", d.proxyImplV2Trap);
         vm.serializeAddress(k, "CLEAN1", d.clean1);
         vm.serializeAddress(k, "CLEAN2", d.clean2);
-        string memory json = vm.serializeAddress(k, "CLEAN3", d.clean3);
+        vm.serializeAddress(k, "CLEAN3", d.clean3);
+        string memory json = vm.serializeAddress(k, "IMPOSTOR", d.impostor);
         string memory file = block.chainid == 97 ? "./addresses.testnet.json" : "./addresses.anvil.json";
         vm.writeJson(json, file);
         console.log("wrote", file);

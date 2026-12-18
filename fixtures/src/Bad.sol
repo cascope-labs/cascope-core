@@ -151,3 +151,16 @@ contract MaxTx is FixtureERC20, FixtureOwned {
         super._transfer(from, to, amount);
     }
 }
+
+/// IMPOSTOR: hostile name and symbol for display tests (smoke H8). The symbol is "USDT" with a
+/// Cyrillic S, the name carries markup and a right-to-left override. The owner can mint.
+contract Impostor is FixtureERC20, FixtureOwned {
+    constructor() {
+        _setOwner(msg.sender);
+        _init(unicode"Tether USD <script>alert(1)</script>\u202Edlrow", unicode"UЅDT", SUPPLY, msg.sender);
+    }
+
+    function mint(address to, uint256 amount) external onlyOwner {
+        _mint(to, amount);
+    }
+}

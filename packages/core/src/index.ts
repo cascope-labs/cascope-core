@@ -14,3 +14,4 @@ export * from "./trading.js";
 export * from "./verified.js";
 export * from "./cas20.js";
 export * from "./cas20-report.js";
+export * from "./impersonation.js";

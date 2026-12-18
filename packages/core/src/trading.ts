@@ -489,9 +489,16 @@ export async function simulateTrading(
     };
   } catch (e) {
     const msg = String(e);
+    // shortMessage is viem's one-line summary; the full text has URLs and call dumps.
+    const short = String((e as { shortMessage?: string })?.shortMessage ?? msg)
+      .split("\n")[0]
+      ?.replace(/https?:\/\/\S+/g, "<rpc>")
+      .slice(0, 140);
     const note = /simulateV1|not (exist|supported)|-32601/.test(msg)
       ? "RPC does not support eth_simulateV1"
-      : `simulation failed: ${msg.slice(0, 140)}`;
+      : /returned no data/.test(msg)
+        ? "no PancakeSwap V2 factory or Flap Portal found on this chain"
+        : `simulation failed: ${short}`;
     return { trading: { venue: "none", note, source: [] }, liquidity: null };
   }
 }
