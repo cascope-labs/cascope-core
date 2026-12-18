@@ -9,10 +9,10 @@ import {
   scan,
 } from "@cascope/core";
 import type { RadarStore } from "@cascope/indexer";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { PublicClient } from "viem";
-import { BusyError, RateLimiter, Semaphore, TtlCache } from "./limits.js";
+import { BusyError, RateLimiter, Semaphore, TtlCache, forwardedIp, ipKey } from "./limits.js";
 
 export interface ApiConfig {
   /** One client per chain this API serves. Chains without a client return 400. */
@@ -22,7 +22,7 @@ export interface ApiConfig {
   rateLimitPerMinute?: number;
   maxConcurrentScans?: number;
   maxQueuedScans?: number;
-  /** Use the first X-Forwarded-For hop as the client IP (only behind your own reverse proxy). */
+  /** Use the last X-Forwarded-For entry as the client IP (only behind your own reverse proxy). */
   trustProxy?: boolean;
   /**
    * Shared secret of our own website server. A request carrying it in `x-cascope-proxy` is
@@ -31,6 +31,8 @@ export interface ApiConfig {
   proxySecret?: string;
   /** Open /v1/radar/stream connections allowed at once (default 200). */
   maxStreams?: number;
+  /** Open streams allowed per client IP (default 10), so one visitor can't take them all. */
+  maxStreamsPerIp?: number;
   /** How often a stream checks the database for new tokens (default 1500 ms). */
   streamPollMs?: number;
   corsOrigin?: string;
@@ -86,6 +88,18 @@ export function createApp(cfg: ApiConfig): Hono {
     return b.length === secret.length && timingSafeEqual(b, secret);
   };
   let streams = 0;
+  const streamsByIp = new Map<string, number>();
+  const clientKey = (c: Context) => {
+    const trusted = cfg.trustProxy || fromOurProxy(c.req.header("x-cascope-proxy"));
+    const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+    return ipKey(
+      (trusted ? forwardedIp(c.req.header("x-forwarded-for")) : null) ??
+        env?.incoming?.socket?.remoteAddress ??
+        "unknown",
+    );
+  };
+  // Status needs the chain head: one RPC call per few seconds, however many people ask.
+  const heads = new TtlCache<Promise<bigint | null>>(5_000);
 
   app.use("*", async (c, next) => {
     await next();
@@ -95,11 +109,7 @@ export function createApp(cfg: ApiConfig): Hono {
   });
 
   app.use("/v1/*", async (c, next) => {
-    const trusted = cfg.trustProxy || fromOurProxy(c.req.header("x-cascope-proxy"));
-    const fwd = trusted ? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
-    const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
-    const ip = fwd || env?.incoming?.socket?.remoteAddress || "unknown";
-    const wait = limiter.take(ip);
+    const wait = limiter.take(clientKey(c));
     if (wait > 0) {
       c.header("retry-after", String(wait));
       return c.json(body("rate_limited", `Rate limit reached. Retry in ${wait}s.`), 429);
@@ -204,7 +214,12 @@ export function createApp(cfg: ApiConfig): Hono {
     if (!radar) return c.json(body("not_found", "The Radar is not enabled on this server."), 404);
     const chainId = radarChain(c.req.query("chain"));
     if (chainId === null) return c.json(body("unknown_chain", "Unknown chain."), 400);
-    if (streams >= (cfg.maxStreams ?? 200)) return c.json(body("busy"), 503);
+    const ip = clientKey(c);
+    if (
+      streams >= (cfg.maxStreams ?? 200) ||
+      (streamsByIp.get(ip) ?? 0) >= (cfg.maxStreamsPerIp ?? 10)
+    )
+      return c.json(body("busy", "Too many open streams. Close one or try again shortly."), 503);
 
     // Cursor "<item id>.<scan finish ms>", from Last-Event-ID or ?after= (an item id).
     const raw = c.req.header("last-event-id") ?? c.req.query("after") ?? "";
@@ -219,6 +234,7 @@ export function createApp(cfg: ApiConfig): Hono {
     c.header("x-accel-buffering", "no");
     return streamSSE(c, async (stream) => {
       streams++;
+      streamsByIp.set(ip, (streamsByIp.get(ip) ?? 0) + 1);
       let open = true;
       stream.onAbort(() => {
         open = false;
@@ -248,6 +264,9 @@ export function createApp(cfg: ApiConfig): Hono {
         }
       } finally {
         streams--;
+        const left = (streamsByIp.get(ip) ?? 1) - 1;
+        if (left > 0) streamsByIp.set(ip, left);
+        else streamsByIp.delete(ip);
       }
     });
   });
@@ -260,7 +279,12 @@ export function createApp(cfg: ApiConfig): Hono {
     const chainKey = (Object.keys(CHAINS) as ChainKey[]).find((k) => CHAINS[k].id === chainId);
     const client = chainKey ? cfg.clients[chainKey] : undefined;
     const cursor = cfg.radar.getCursor(chainId);
-    const head = client ? await client.getBlockNumber().catch(() => null) : null;
+    let headP = heads.get(String(chainId));
+    if (!headP) {
+      headP = client ? client.getBlockNumber().catch(() => null) : Promise.resolve(null);
+      heads.set(String(chainId), headP);
+    }
+    const head = await headP;
     return c.json({
       chainId,
       cursor: cursor?.toString() ?? null,

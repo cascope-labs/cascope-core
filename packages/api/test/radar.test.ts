@@ -275,6 +275,32 @@ describe("/v1/radar/tokens and /v1/radar/stream", () => {
     expect((await one.request("/v1/radar/stream")).status).toBe(503);
     await reader.cancel();
   });
+
+  it("caps streams per client, so one visitor can't take every slot", async () => {
+    const secret = "s3cret-s3cret-s3cret";
+    const a = createApp({
+      clients: { bsc: fakeClient },
+      radar: store,
+      maxStreamsPerIp: 1,
+      streamPollMs: 20,
+      proxySecret: secret,
+    });
+    const get = (xff: string) =>
+      a.request("/v1/radar/stream", {
+        headers: { "x-cascope-proxy": secret, "x-forwarded-for": xff },
+      });
+    const r1 = ((await get("1.1.1.1")).body as ReadableStream).getReader();
+    await r1.read();
+    expect((await get("9.9.9.9, 1.1.1.1")).status).toBe(503); // faked first entry is ignored
+    const other = await get("2.2.2.2");
+    expect(other.status).toBe(200);
+    await other.body?.cancel();
+    await r1.cancel();
+    await new Promise((r) => setTimeout(r, 80));
+    const again = await get("1.1.1.1"); // slot is freed
+    expect(again.status).toBe(200);
+    await again.body?.cancel();
+  });
 });
 
 describe("rate limit behind our own web server", () => {

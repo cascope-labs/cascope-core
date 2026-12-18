@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createGenerator } from "ts-json-schema-generator";
+import { PERMISSIONS } from "../packages/core/src/signatures.js";
 
 // Generates schemas/asset-report.v1.json from the AssetReport type, so the schema can't drift from the code.
 // CI regenerates it and fails if the committed file differs.
@@ -20,4 +21,10 @@ writeFileSync(
   resolve(root, "schemas/asset-report.v1.json"),
   `${JSON.stringify(schema, null, 2)}\n`,
 );
-console.log("wrote schemas/asset-report.v1.json");
+
+// The detection table as data, for docs and other tools.
+writeFileSync(
+  resolve(root, "schemas/detectors.v1.json"),
+  `${JSON.stringify(PERMISSIONS, null, 2)}\n`,
+);
+console.log("wrote schemas/asset-report.v1.json, schemas/detectors.v1.json");

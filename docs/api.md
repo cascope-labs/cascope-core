@@ -35,7 +35,7 @@ pnpm api        # dev (tsx), or: pnpm -r build && node packages/api/dist/main.js
 | `ENABLE_TESTNET` / `BSC_TESTNET_RPC_URL` | off | also serve `?chain=bsc-testnet` |
 | `ETHERSCAN_API_KEY` | none | verified source + creator (improves the reversible-renounce check) |
 | `HOST` / `PORT` | `127.0.0.1` / `8787` | bind address. Keep localhost and put a TLS reverse proxy in front |
-| `TRUST_PROXY` | off | `1` = take the client IP from `X-Forwarded-For` (only behind your own proxy) |
+| `TRUST_PROXY` | off | `1` = take the client IP from the last `X-Forwarded-For` entry (only behind exactly one proxy of your own) |
 | `CACHE_TTL_SECONDS` | 60 | |
 | `RATE_LIMIT_PER_MINUTE` | 30 | per client IP, all `/v1/*` requests |
 | `MAX_CONCURRENT_SCANS` | 4 | |
@@ -76,7 +76,7 @@ PancakeSwap pool are `sightings` of the same token. `cursor` continues the list 
 
 `GET /v1/radar/stream?chain=bsc&after=<cursor>` is a server-sent event stream. A `token` event carries the whole row
 whenever a token is first seen, gets a pool, or finishes its scan. Reconnects resume from `Last-Event-ID`.
-At most 200 streams are open at once; more get 503.
+At most 200 streams are open at once, 10 per client IP; more get 503.
 
 `WEB_PROXY_SECRET` (16+ characters): requests carrying it in `x-cascope-proxy` are rate-limited by their
 `X-Forwarded-For` client IP. Set the same value on the website's server only.

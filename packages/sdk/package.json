@@ -31,6 +31,6 @@
     "@cascope/api": "workspace:*",
     "@hono/node-server": "^2.1.13",
     "viem": "^2.58.13",
-    "vitest": "^2.1.9"
+    "vitest": "^4.1.12"
   }
 }

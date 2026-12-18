@@ -1,7 +1,7 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { GlobalSetupContext } from "vitest/node";
+import type { TestProject } from "vitest/node";
 
 export interface AnvilFixtures {
   rpcUrl: string;
@@ -30,7 +30,7 @@ function has(bin: string): boolean {
 }
 
 /** Starts a plain anvil chain and deploys the fixture tokens (no DEX) once for all tests. */
-export default async function setup({ provide }: GlobalSetupContext) {
+export default async function setup({ provide }: TestProject) {
   if (!has("anvil") || !has("forge") || !existsSync(resolve(FIXTURES, "lib/forge-std/src"))) {
     if (process.env.CI)
       throw new Error(

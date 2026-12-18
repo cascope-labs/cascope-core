@@ -160,6 +160,7 @@ create table if not exists scans (
   primary key (chain_id, token)
 );
 create index if not exists scans_queue on scans (status, queued_at);
+create index if not exists scans_finished on scans (chain_id, finished_at);
 create table if not exists watch (
   chain_id integer not null,
   token text not null,
@@ -390,9 +391,13 @@ export class RadarStore {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
     const rows = this.db
       .prepare(
-        `select token, min(id) first_id from items where chain_id = ? and status = 'confirmed'
-         group by token ${opts.before ? "having min(id) < ?" : ""}
-         order by first_id desc limit ${limit}`,
+        // Walks newest-first and stops at `limit`, so it stays fast however big the table gets
+        // (a group by would read every row on each page view).
+        `select i.token from items i where i.chain_id = ? and i.status = 'confirmed'
+         ${opts.before ? "and i.id < ?" : ""}
+         and not exists (select 1 from items e where e.chain_id = i.chain_id and e.token = i.token
+           and e.status = 'confirmed' and e.id < i.id)
+         order by i.id desc limit ${limit}`,
       )
       .all(...(opts.before ? [chainId, opts.before] : [chainId])) as { token: string }[];
     return this.tokensByName(
@@ -429,21 +434,23 @@ export class RadarStore {
 
   /** Newest confirmed item id (0 when empty). */
   maxConfirmedId(chainId: number): number {
-    const r = this.q("select max(id) m from items where chain_id = ? and status = 'confirmed'").get(
-      chainId,
-    ) as { m: number | null };
-    return Number(r.m ?? 0);
+    const r = this.q(
+      "select id m from items where chain_id = ? and status = 'confirmed' order by id desc limit 1",
+    ).get(chainId) as { m: number } | undefined;
+    return Number(r?.m ?? 0);
   }
 
   /** Grouped rows for these tokens, newest firstId first. Tokens without confirmed items are skipped. */
   private tokensByName(chainId: number, tokens: string[]): RadarToken[] {
     if (!tokens.length) return [];
+    // The + keeps SQLite on the token index; plain i.id makes it walk the whole table in id order.
     const marks = tokens.map(() => "?").join(",");
     const rows = this.db
       .prepare(
         `select i.*, s.status as scan_status, s.summary as scan_summary, s.error as scan_error
          from items i left join scans s on s.chain_id = i.chain_id and s.token = i.token
-         where i.chain_id = ? and i.status = 'confirmed' and i.token in (${marks}) order by i.id`,
+         where i.chain_id = ? and i.status = 'confirmed' and i.token in (${marks})
+         order by +i.id`,
       )
       .all(chainId, ...tokens) as Record<string, unknown>[];
     const out = new Map<string, RadarToken>();
